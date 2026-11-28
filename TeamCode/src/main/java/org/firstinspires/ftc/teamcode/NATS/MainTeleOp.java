@@ -22,9 +22,10 @@ public class MainTeleOp extends OpMode {
     private ShooterRegression regression;
     private DcMotorEx intake1, intake2;
     private Servo stopper, flower, pivotLeft, pivotRight;
+    private static final double STOPPER_CLOSE_DELAY_SEC = 1.0;
+    private boolean prevShotRequested = false;
+    private double stopperOpenUntil = 0;
 
-    private boolean feedLatched = false;
-    private double shootHoldUntil = 0;   // time (s) until which both intake motors keep running after a shot
     private double lastDistance = 0;
     private double lastX = 0, lastY = 0;
     private double rpmTrim = 0;
@@ -127,38 +128,38 @@ public class MainTeleOp extends OpMode {
         shooter.setTargetRpm(commandedRpm);
         shooter.update();
 
-        // ---- Intake Control ----
-        double nowShoot = System.nanoTime() / 1e9;
+        // ---- Intake and shot controls ----
+        boolean bumperIntake = gamepad1.right_bumper;
+        boolean bumperOuttake = gamepad1.left_bumper;
+        boolean bumperControl = bumperIntake || bumperOuttake;
+        boolean shotRequested = gamepad1.x && !bumperControl;
 
-        // Gate the shot once per bumper press
-        if (!gamepad1.right_bumper) feedLatched = false;
-        else if (!feedLatched && (!RobotConfig.REQUIRE_AT_SPEED || shooter.atSpeed())) feedLatched = true;
-        boolean shooting = gamepad1.right_bumper && feedLatched;
-        shooter.setFeeding(shooting);
+        if (prevShotRequested && !shotRequested) {
+            stopperOpenUntil = now + STOPPER_CLOSE_DELAY_SEC;
+        }
+        prevShotRequested = shotRequested;
+        boolean stopperOpen = !bumperControl && (shotRequested || now < stopperOpenUntil);
 
-        if (shooting) shootHoldUntil = nowShoot + RobotConfig.SHOOT_STOP_DELAY_SEC;
-        boolean shootTail = !shooting && nowShoot < shootHoldUntil;
+        // Shoot continuously while X is held; release stops the feed immediately.
+        shooter.setFeeding(shotRequested);
 
-        // Intake state machine
         double intakePower;
-        if (gamepad1.a) {
+        if (bumperIntake) {
             intakePower = RobotConfig.INTAKE_POWER;
-        } else if (gamepad1.left_bumper) {
+        } else if (bumperOuttake) {
             intakePower = RobotConfig.OUTTAKE_POWER;
-            shootHoldUntil = 0;
+        } else if (shotRequested) {
+            intakePower = RobotConfig.OUTTAKE_POWER;
         } else if (gamepad1.right_trigger > 0.05 || gamepad1.left_trigger > 0.05) {
             intakePower = (gamepad1.right_trigger - gamepad1.left_trigger) * RobotConfig.INTAKE_POWER;
-            if (!shooting) shootHoldUntil = 0;
-        } else if (shooting || shootTail) {
-            intakePower = RobotConfig.INTAKE_POWER;
         } else {
             intakePower = 0;
         }
         intake1.setPower(intakePower);
         intake2.setPower(intakePower);
 
-        // ---- Stop Servo: open only while shooting ----
-        stopper.setPosition(shooting || shootTail ? RobotConfig.STOP_DOWN : RobotConfig.STOP_BLOCKING);
+        // ---- Stop Servo: stay open for 1 second after X release; bumpers close it immediately ----
+        stopper.setPosition(stopperOpen ? RobotConfig.STOP_DOWN : RobotConfig.STOP_BLOCKING);
 
         // ---- Flower Servo: controller 1 dpad-left toggles up <-> down ----
         if (gamepad1.dpad_left && !prevLeft) {
@@ -191,8 +192,10 @@ public class MainTeleOp extends OpMode {
         telemetry.addData("Battery (V)", "%.2f", shooter.getVoltage());
         telemetry.addData("Voltage effect", regression.describeVoltageEffect());
         telemetry.addData("Shooter At Speed", shooter.atSpeed());
+        telemetry.addData("Shoot held (G1 X)", shotRequested);
         telemetry.addData("Dip boost", shooter.isRecovering());
         telemetry.addData("Intake motors", "%.2f / %.2f", intake1.getPower(), intake2.getPower());
+        telemetry.addData("G1 X / LB / RB", "%b / %b / %b", gamepad1.x, gamepad1.left_bumper, gamepad1.right_bumper);
         telemetry.addData("Stop / flower", "%.2f / %.2f", stopper.getPosition(), flower.getPosition());
         telemetry.addData("Loop MS", "%.1f", dt * 1000);
         telemetry.update();

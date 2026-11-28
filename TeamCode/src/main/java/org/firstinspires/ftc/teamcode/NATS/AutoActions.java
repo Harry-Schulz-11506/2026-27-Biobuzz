@@ -62,10 +62,19 @@ public class AutoActions {
 
     private static final double STRAIGHT_AHEAD_LOOKAHEAD_IN = 24.0;
 
+    // Direction of the intake motors in AUTO ONLY (Dashboard-editable). 1 = same as RobotConfig.INTAKE_POWER,
+    // -1 = flipped. AUTO_INTAKE_SIGN covers intakeIn/intakeInBoth/intakeOut; AUTO_FEED_SIGN covers the feed in shoot().
+    // Both are 1 (same as the original). The pickup direction is now chosen in the auto itself:
+    // OneTipRedIvy.REVERSE_INTAKE runs intakeOut() (the opposite of intakeInBoth()) while driving to pickup.
+    public static double AUTO_INTAKE_SIGN = 1;
+    public static double AUTO_FEED_SIGN = 1;
+
     private double targetX = 0;
     private double targetY = 0;
     private boolean tracking = true;
-    private boolean straightAhead = false;
+    // Start aiming straight ahead: until trackGoal()/resumeTracking() is called, update() holds the turret at
+    // 0 deg instead of swinging it to the goal (so it does not turn toward the goal during INIT).
+    private boolean straightAhead = true;
     private boolean feeding = false;
     private double distance = 0;   // distance to the tracked goal (telemetry only)
     private double poseX = 0, poseY = 0; // robot field position: what the RPM table uses
@@ -157,12 +166,13 @@ public class AutoActions {
         shooter.update();
 
         if (feeding) {
-            // Wait for the flywheel to be at speed ONCE, then keep feeding until stopShoot(). Checking
-            // at speed every loop stopped the intake each time a ball dragged the RPM out of the band.
+            // Shooting keeps the stopper open and feeds both motors until stopShoot() is called.
+            stopDown();
+            // Wait for the flywheel to be at speed ONCE, then keep feeding until stopShoot().
             if (!feedLatched && (!RobotConfig.GATE_FEED_ON_SPEED || shooter.atSpeed())) feedLatched = true;
-            double power = feedLatched ? RobotConfig.INTAKE_POWER : 0;
+            double power = feedLatched ? RobotConfig.INTAKE_POWER * AUTO_FEED_SIGN : 0;
             intake.setPower(power);
-            intake2.setPower(power); // both motors always get the same command
+            intake2.setPower(power);
         }
     }
 
@@ -275,18 +285,23 @@ public class AutoActions {
 
     // ===================== FEED (both intake motors) =====================
 
-    /** Start feeding. With RobotConfig.GATE_FEED_ON_SPEED on, both intake motors only run once the flywheel is at speed. */
+    /** Open the stopper and feed both intake motors once the flywheel is at speed (when gating is enabled). */
     public void shoot() {
-        stopDown(); // stopper open so the pollen can reach the flywheel
+        stopDown();
         feeding = true;
         feedLatched = false;
+        intake.setPower(0);
+        intake2.setPower(0);
     }
 
-    /** Start feeding immediately, without waiting for the flywheel to be at speed (used after a ready timeout). */
+    /** Open the stopper and feed both intake motors immediately, without waiting for flywheel speed. */
     public void shootNow() {
-        stopDown(); // stopper open so the pollen can reach the flywheel
+        stopDown();
         feeding = true;
         feedLatched = true;
+        double power = RobotConfig.INTAKE_POWER * AUTO_FEED_SIGN;
+        intake.setPower(power);
+        intake2.setPower(power);
     }
 
     public void stopShoot() {
@@ -303,19 +318,50 @@ public class AutoActions {
 
     // ===================== INTAKE (raw, both motors) =====================
 
-    // The 2 intake motors ("intake", "intake2") always spin together: every one of these moves both.
+    // Intake, outtake, and shoot are exclusive actions. Intake/outtake close the stopper;
+    // shooting opens it and feeds the motors until stopShoot() is called.
 
     public void intakeIn() { bothIn(); }
     public void intakeOut() { bothOut(); }
+    /** Run outward at a fraction of RobotConfig.INTAKE_POWER (0.0 to 1.0). */
+    public void intakeOut(double powerScale) { bothOut(powerScale); }
     public void intakeStop() { bothStop(); }
 
-    /** Both intake motors in, the way drive practice picks up pollen. */
+    /** Run both intake motors inward with the stopper closed. */
     public void intakeInBoth() { bothIn(); }
 
-    // The stopper is open (RobotConfig.STOP_DOWN) only while shooting; it blocks the rest of the time, intaking included.
-    private void bothIn() { stopBlocking(); intake.setPower(RobotConfig.INTAKE_POWER); intake2.setPower(RobotConfig.INTAKE_POWER); }
-    private void bothOut() { intake.setPower(-RobotConfig.INTAKE_POWER); intake2.setPower(-RobotConfig.INTAKE_POWER); }
-    private void bothStop() { intake.setPower(0); intake2.setPower(0); stopBlocking(); }
+    private void stopFeedingForIntakeAction() {
+        feeding = false;
+        feedLatched = false;
+        shooter.setFeeding(false);
+    }
+
+    private void bothIn() {
+        stopFeedingForIntakeAction();
+        stopBlocking();
+        double power = RobotConfig.INTAKE_POWER * AUTO_INTAKE_SIGN;
+        intake.setPower(power);
+        intake2.setPower(power);
+    }
+
+    /** Run both motors outward with the stopper closed. */
+    private void bothOut() { bothOut(1.0); }
+
+    private void bothOut(double powerScale) {
+        stopFeedingForIntakeAction();
+        stopBlocking();
+        double scale = Math.max(0.0, Math.min(1.0, powerScale));
+        double power = -RobotConfig.INTAKE_POWER * AUTO_INTAKE_SIGN * scale;
+        intake.setPower(power);
+        intake2.setPower(power);
+    }
+
+    private void bothStop() {
+        stopFeedingForIntakeAction();
+        intake.setPower(0);
+        intake2.setPower(0);
+        stopBlocking();
+    }
 
     // ===================== FLOWER / STOP SERVOS =====================
 

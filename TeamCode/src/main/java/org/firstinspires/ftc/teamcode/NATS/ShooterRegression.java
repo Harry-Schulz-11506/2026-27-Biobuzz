@@ -61,24 +61,16 @@ public class ShooterRegression {
 
     // ---- Live-tunable shot table (X, Y = robot position in inches, R = RPM, V = battery volts when recorded;
     // R = 0 means the row is empty, V = 0 means the voltage was not recorded) ----
-    public static double X1 = 0, Y1 = 0, R1 = 0, V1 = 0;
-    public static double X2 = 0, Y2 = 0, R2 = 0, V2 = 0;
-    public static double X3 = 0, Y3 = 0, R3 = 0, V3 = 0;
-    public static double X4 = 0, Y4 = 0, R4 = 0, V4 = 0;
-    public static double X5 = 0, Y5 = 0, R5 = 0, V5 = 0;
-    public static double X6 = 0, Y6 = 0, R6 = 0, V6 = 0;
-    public static double X7 = 0, Y7 = 0, R7 = 0, V7 = 0;
-    public static double X8 = 0, Y8 = 0, R8 = 0, V8 = 0;
-    public static double X9 = 0, Y9 = 0, R9 = 0, V9 = 0;
-    public static double X10 = 0, Y10 = 0, R10 = 0, V10 = 0;
-    public static double X11 = 0, Y11 = 0, R11 = 0, V11 = 0;
-    public static double X12 = 0, Y12 = 0, R12 = 0, V12 = 0;
-    public static double X13 = 0, Y13 = 0, R13 = 0, V13 = 0;
-    public static double X14 = 0, Y14 = 0, R14 = 0, V14 = 0;
-    public static double X15 = 0, Y15 = 0, R15 = 0, V15 = 0;
-    public static double X16 = 0, Y16 = 0, R16 = 0, V16 = 0;
+    public static double X1 = 9.89, Y1 = 9.51, R1 = 2722, V1 = 11.10;
+    public static double X2 = -28.30, Y2 = 13.59, R2 = 2637, V2 = 9.94;
+    public static double X3 = -36.04, Y3 = -13.46, R3 = 2455, V3 = 10.12;
+    public static double X4 = 109.17, Y4 = 11.22, R4 = 2840, V4 = 9.83;
+    public static double X5 = 90.53, Y5 = 11.21, R5 = 2722, V5 = 12.32;
+    public static double X6 = 51.04, Y6 = 7.52, R6 = 2509, V6 = 11.30;
+    public static double X7 = 30.43, Y7 = 8.75, R7 = 2516, V7 = 12.08;
+    public static double X8 = -41.24, Y8 = 9.44, R8 = 3074, V8 = 11.44;
 
-    private static final int SLOTS = 16;
+    private static final int SLOTS = 8;
     private static final double MID = 72.0; // field centre: coordinates are shifted to it before fitting
 
     private int requestedDegree;
@@ -103,14 +95,7 @@ public class ShooterRegression {
             case 5: return new double[]{X6, Y6, R6, V6};
             case 6: return new double[]{X7, Y7, R7, V7};
             case 7: return new double[]{X8, Y8, R8, V8};
-            case 8: return new double[]{X9, Y9, R9, V9};
-            case 9: return new double[]{X10, Y10, R10, V10};
-            case 10: return new double[]{X11, Y11, R11, V11};
-            case 11: return new double[]{X12, Y12, R12, V12};
-            case 12: return new double[]{X13, Y13, R13, V13};
-            case 13: return new double[]{X14, Y14, R14, V14};
-            case 14: return new double[]{X15, Y15, R15, V15};
-            default: return new double[]{X16, Y16, R16, V16};
+            default: return new double[]{0, 0, 0, 0};
         }
     }
 
@@ -124,14 +109,7 @@ public class ShooterRegression {
             case 5: X6 = x; Y6 = y; R6 = r; V6 = v; break;
             case 6: X7 = x; Y7 = y; R7 = r; V7 = v; break;
             case 7: X8 = x; Y8 = y; R8 = r; V8 = v; break;
-            case 8: X9 = x; Y9 = y; R9 = r; V9 = v; break;
-            case 9: X10 = x; Y10 = y; R10 = r; V10 = v; break;
-            case 10: X11 = x; Y11 = y; R11 = r; V11 = v; break;
-            case 11: X12 = x; Y12 = y; R12 = r; V12 = v; break;
-            case 12: X13 = x; Y13 = y; R13 = r; V13 = v; break;
-            case 13: X14 = x; Y14 = y; R14 = r; V14 = v; break;
-            case 14: X15 = x; Y15 = y; R15 = r; V15 = v; break;
-            default: X16 = x; Y16 = y; R16 = r; V16 = v; break;
+            default: break;
         }
     }
 

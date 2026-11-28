@@ -64,8 +64,8 @@ public class RobotConfig {
     public static double INTAKE_POWER   = 1.0;     // TODO
     public static double OUTTAKE_POWER  = -1.0;    // unjam (negative = reversed)
     public static double SHOOT_STOP_DELAY_SEC = 4.0;
-    /** Right bumper (TeleOp) and the auto's gate only feed once the flywheel is at speed; false = feed immediately. */
-    public static boolean REQUIRE_AT_SPEED = true;
+    /** If true, X waits for the flywheel to reach speed before feeding; false feeds as soon as X is pressed. */
+    public static boolean REQUIRE_AT_SPEED = false;
     /** AutoActions gate: feed a shot only while the flywheel is at speed. */
     public static boolean GATE_FEED_ON_SPEED = true;
 
@@ -234,9 +234,9 @@ public class RobotConfig {
     public static boolean PIVOT_RIGHT_REVERSED = true;
 
     public static double FLOWER_UP   = 0.9;   // carried over from AutoActions
-    public static double FLOWER_DOWN = 0.2;
-    public static double STOP_DOWN     = 0.5; // open: pollen pass
-    public static double STOP_BLOCKING = 1.0; // closed: pollen held back
+    public static double FLOWER_DOWN = 0.1;
+    public static double STOP_DOWN     =0; // open: pollen pass
+    public static double STOP_BLOCKING = 0.2; // closed: pollen held back
     public static double FLOWER_ADJUST_PER_SEC = 0.3; // controller 2 bumpers
 
     // =====================================================================
