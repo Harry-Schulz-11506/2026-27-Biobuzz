@@ -1,6 +1,5 @@
 package org.firstinspires.ftc.teamcode;
 
-import static com.pedropathing.api.Paths.*;
 import com.pedropathing.api.Paths;
 
 import com.pedropathing.api.PoseFactory;
@@ -17,7 +16,6 @@ import static com.pedropathing.ivy.pedro.PedroCommands.follow;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.hardware.Servo;
-import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.NATS.AutoActions;
 import org.firstinspires.ftc.teamcode.NATS.RobotConfig;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
@@ -26,6 +24,11 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
 public class TwoTipRed extends LinearOpMode {
 
     public static long SHOT_FEED_MS = 1500;
+    private static final double SHOT_POSITION_TOLERANCE_IN = 12.0;
+    private static final double FIRST_SHOT_X = 56.0;
+    private static final double FIRST_SHOT_Y = 7.0;
+    private static final double FINAL_SHOT_X = 55.0;
+    private static final double FINAL_SHOT_Y = 120.0;
 
     private Follower follower;
     private AutoActions mech;
@@ -69,7 +72,7 @@ public class TwoTipRed extends LinearOpMode {
                 driveWithIntake(intake_5()),
                 follow(follower, shootend_2()),
                 instant(() -> mech.trackGoal(true, true)),
-                instant(() -> shootAtCurrentPose(55, 120)),
+                instant(() -> shootAtCurrentPose(FINAL_SHOT_X, FINAL_SHOT_Y)),
                 follow(follower, path10())
         );
     }
@@ -83,48 +86,33 @@ public class TwoTipRed extends LinearOpMode {
         mech = new AutoActions(hardwareMap, follower);
         stopper = hardwareMap.get(Servo.class, RobotConfig.STOP_SERVO);
         closeStopper();
-        mech.aimStraightAhead();
+        try {
+            mech.aimStraightAhead();
+            waitForStart();
+            if (isStopRequested()) return;
 
-        waitForStart();
-        if (isStopRequested()) {
-            mech.stopAll();
-            return;
-        }
-        mech.trackGoal(true, false);
-        shootAtCurrentPose(56, 7);
-        if (!opModeIsActive()) {
+            mech.trackGoal(true, false);
+            shootAtCurrentPose(FIRST_SHOT_X, FIRST_SHOT_Y);
+            if (!opModeIsActive()) return;
+
+            Command route = autoRoutine();
+            schedule(route);
+            while (opModeIsActive() && Scheduler.isScheduled(route)) {
+                follower.update();
+                Scheduler.execute();
+                mech.update();
+                addTelemetry();
+            }
+        } finally {
             mech.stopAll();
             closeStopper();
-            return;
         }
-
-        Command route = autoRoutine();
-        schedule(route);
-        while (opModeIsActive() && Scheduler.isScheduled(route)) {
-            follower.update();
-            Scheduler.execute();
-            mech.update();
-
-            telemetry.addData("x", follower.pose().x());
-            telemetry.addData("y", follower.pose().y());
-            telemetry.addData("heading", follower.pose().heading());
-
-            if (follower.currentPath() != null) {
-                telemetry.addData("Current path distance remaining", follower.distanceToEndpoint());
-                telemetry.addData("Path number", follower.pathIndex());
-            }
-
-            mech.addTelemetry(telemetry);
-            telemetry.update();
-        }
-        mech.stopAll();
-        closeStopper();
     }
 
     private void shootAtCurrentPose(double targetX, double targetY) {
         Pose pose = follower.pose();
         double distance = Math.hypot(pose.x() - targetX, pose.y() - targetY);
-        if (distance > 12.0) {
+        if (!Double.isFinite(distance) || distance > SHOT_POSITION_TOLERANCE_IN) {
             telemetry.addData("Shot skipped: not at goal position", "%.1f in away", distance);
             telemetry.update();
             return;
@@ -168,9 +156,21 @@ public class TwoTipRed extends LinearOpMode {
     private void updateMechanisms() {
         follower.update();
         mech.update();
+        addTelemetry();
+        idle();
+    }
+
+    private void addTelemetry() {
+        Pose pose = follower.pose();
+        telemetry.addData("x", pose.x());
+        telemetry.addData("y", pose.y());
+        telemetry.addData("heading", pose.heading());
+        if (follower.currentPath() != null) {
+            telemetry.addData("Current path distance remaining", follower.distanceToEndpoint());
+            telemetry.addData("Path number", follower.pathIndex());
+        }
         mech.addTelemetry(telemetry);
         telemetry.update();
-        idle();
     }
 
     private Command driveWithIntake(Path path) {
