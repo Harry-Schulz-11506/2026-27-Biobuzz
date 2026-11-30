@@ -44,7 +44,10 @@ public final class TurretInitializer {
     }
 
     public static void pushStockGains(DcMotorEx motor) {
-        double velocityF = RobotConfig.TURRET_VELOCITY_kF * VoltageComp.scale();
+        pushStockGains(motor, RobotConfig.TURRET_VELOCITY_kF * VoltageComp.scale());
+    }
+
+    public static void pushStockGains(DcMotorEx motor, double velocityF) {
         motor.setVelocityPIDFCoefficients(
                 RobotConfig.TURRET_VELOCITY_kP,
                 RobotConfig.TURRET_VELOCITY_kI,

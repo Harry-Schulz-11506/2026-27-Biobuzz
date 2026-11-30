@@ -188,8 +188,14 @@ public class Turret extends OpMode {
         stockPidActive = true;
     }
 
+    private double lastPushedF = -999;
     public void pushStockGains() {
-        TurretInitializer.pushStockGains(turret);
+        if (turret == null) return;
+        double velocityF = velocityFeedforward();
+        if (Math.abs(velocityF - lastPushedF) > 0.001) {
+            TurretInitializer.pushStockGains(turret, velocityF);
+            lastPushedF = velocityF;
+        }
     }
 
     /**

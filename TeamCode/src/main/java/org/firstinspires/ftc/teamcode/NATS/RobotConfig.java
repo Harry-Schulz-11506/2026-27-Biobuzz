@@ -6,7 +6,7 @@ import com.acmerobotics.dashboard.config.Config;
  * NATS robot: EVERY setting in the whole program lives in this one file.
  *
  * Nothing else defines a tunable number any more: Shooter, Turret, AutoActions, MainTeleOp,
- * TwoTipAuto, ShooterAutoTune and TurretAutoTune all read the fields below. Edit them here, in the
+ * TwoTipAuto and TurretAutoTune all read the fields below. Edit them here, in the
  * Dashboard under "RobotConfig", or with the tuner OpModes (which write back into this class).
  *
  * Values marked  TODO  are placeholders: set them to match your Robot Configuration (names) or measure
@@ -64,6 +64,7 @@ public class RobotConfig {
     public static double INTAKE_POWER   = 1.0;     // TODO
     public static double OUTTAKE_POWER  = -1.0;    // unjam (negative = reversed)
     public static double SHOOT_STOP_DELAY_SEC = 4.0;
+    public static double AUTO_SHOOT_DURATION_SEC = 1.5;
     /** If true, X waits for the flywheel to reach speed before feeding; false feeds as soon as X is pressed. */
     public static boolean REQUIRE_AT_SPEED = false;
     /** AutoActions gate: feed a shot only while the flywheel is at speed. */
@@ -167,7 +168,7 @@ public class RobotConfig {
     /** Fixed speed used when the auto-RPM table is switched off, and the starting point for tuning. */
     public static double SHOOTER_TARGET_RPM = 2000;
 
-    // ---- Velocity PIDF (used by Shooter, written by ShooterAutoTune) ----
+    // ---- Velocity PIDF / PIDD (tune live in FTC Dashboard under "Shooter") ----
     public static double SHOOTER_kP = 0.00241;    // power per RPM of error
     public static double SHOOTER_kI = 0.00000;    // 0: P + D + feedforward hold the speed, no wind-up
     public static double SHOOTER_kD = 0.00003;
@@ -372,37 +373,9 @@ public class RobotConfig {
     public static int    CAM_X_SIGN          = -1;   // TODO flip to +1 if the turret turns the wrong way toward the tag
 
     // =====================================================================
-    // 11. TUNER SETTINGS  (ShooterAutoTune and TurretAutoTune, FTC-AutoTune v1.4.3)
+    // 11. TUNER SETTINGS  (TurretAutoTune, FTC-AutoTune v1.4.3)
     // =====================================================================
-    // Shooter tuning is in flywheel RPM and power-per-RPM; turret tuning is in degrees from where the
-    // turret sits when START is pressed. Both write their results back into sections 2 and 4 above.
-
-    // ---- ShooterAutoTune ----
-    /** Speed the loop is tuned at, in flywheel RPM. Use a speed you actually shoot at. */
-    public static double TUNE_SHOOTER_TARGET_RPM = 2200;
-    /**
-     * Relay swing on top of the feedforward power, 0-1. The relay is biased to the power that holds
-     * TUNE_SHOOTER_TARGET_RPM, so this is the size of the oscillation, not the whole output.
-     * Bigger = stronger oscillation and a shorter test, but more stress on the flywheel.
-     */
-    public static double TUNE_SHOOTER_RELAY_AMPLITUDE = 0.08;
-    /** Relay deadband around the target, in RPM. Stops encoder noise from chattering the relay. */
-    public static double TUNE_SHOOTER_HYSTERESIS_RPM = 40;
-    /** Oscillation cycles averaged into Ku / Tu, and settling cycles thrown away first. */
-    public static int TUNE_SHOOTER_CYCLES_TO_COLLECT = 5;
-    public static int TUNE_SHOOTER_CYCLES_TO_IGNORE = 2;
-    /** Give up on the relay test after this long (seconds). */
-    public static double TUNE_SHOOTER_TIMEOUT_S = 60;
-    /** Open-loop powers for the feedforward sweep. Keep the highest below full power. */
-    public static double[] TUNE_SHOOTER_FF_POWERS = {0.4, 0.6, 0.8};
-    public static double TUNE_SHOOTER_FF_SETTLE_S = 3.0;
-    public static double TUNE_SHOOTER_FF_SAMPLE_S = 1.0;
-    /** Safety cutoff: the tuner stops the flywheel above this speed. */
-    public static double TUNE_SHOOTER_ABORT_RPM = 3400;
-    /** false = PD-only candidates (kI stays 0), recommended for a flywheel. true = full PID family. */
-    public static boolean TUNE_SHOOTER_TUNE_INTEGRAL = false;
-    /** Candidate the live test starts on: 0 = most conservative ... 5 = most aggressive (4 = classic ZN). */
-    public static int TUNE_SHOOTER_LIVE_CANDIDATE = 4;
+    // Turret tuning is in degrees from where the turret sits when START is pressed.
 
     // ---- TurretAutoTune ----
     /**

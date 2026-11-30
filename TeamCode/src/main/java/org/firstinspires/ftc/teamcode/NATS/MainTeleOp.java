@@ -36,6 +36,9 @@ public class MainTeleOp extends OpMode {
     private boolean prevUp, prevDown, prevLeft, prevL3;
     private boolean prevUp2, prevDown2;
     private double lastLoopTime = -1;
+    private double lastIntakePower = -999;
+    private double lastStopperPos = -999;
+    private double lastFlowerPos = -999;
 
     @Override
     public void init() {
@@ -156,17 +159,23 @@ public class MainTeleOp extends OpMode {
         } else {
             intakePower = 0;
         }
-        intake1.setPower(intakePower);
-        intake2.setPower(intakePower);
+        if (Math.abs(intakePower - lastIntakePower) > 0.001 || (intakePower == 0 && lastIntakePower != 0)) {
+            intake1.setPower(intakePower);
+            intake2.setPower(intakePower);
+            lastIntakePower = intakePower;
+        }
 
         // ---- Stop Servo: stay open for 1 second after X release; bumpers close it immediately ----
-        stopper.setPosition(stopperOpen ? RobotConfig.STOP_DOWN : RobotConfig.STOP_BLOCKING);
+        double targetStopperPos = stopperOpen ? RobotConfig.STOP_DOWN : RobotConfig.STOP_BLOCKING;
+        if (Math.abs(targetStopperPos - lastStopperPos) > 0.001) {
+            stopper.setPosition(targetStopperPos);
+            lastStopperPos = targetStopperPos;
+        }
 
         // ---- Flower Servo: controller 1 dpad-left toggles up <-> down ----
         if (gamepad1.dpad_left && !prevLeft) {
             flowerIsDown = !flowerIsDown;
             flowerPos = flowerIsDown ? RobotConfig.FLOWER_DOWN : RobotConfig.FLOWER_UP;
-            flower.setPosition(flowerPos);
         }
         // Controller 2 bumpers fine-adjust the flower
         double flowerDir = turret.isCornerMode() ? 0 : (gamepad2.right_bumper ? 1 : 0) - (gamepad2.left_bumper ? 1 : 0);
@@ -175,7 +184,10 @@ public class MainTeleOp extends OpMode {
             double hi = Math.max(RobotConfig.FLOWER_UP, RobotConfig.FLOWER_DOWN);
             double upDirection = Math.signum(RobotConfig.FLOWER_UP - RobotConfig.FLOWER_DOWN);
             flowerPos = Math.max(lo, Math.min(hi, flowerPos + flowerDir * upDirection * RobotConfig.FLOWER_ADJUST_PER_SEC * dt));
+        }
+        if (Math.abs(flowerPos - lastFlowerPos) > 0.001) {
             flower.setPosition(flowerPos);
+            lastFlowerPos = flowerPos;
         }
 
         // ---- Pivot: auto-managed by intake state (optional - can add button control) ----
