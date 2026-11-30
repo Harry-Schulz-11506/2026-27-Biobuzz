@@ -11,7 +11,7 @@ import com.qualcomm.robotcore.util.Range;
  * Flywheel: bare goBILDA 5000 series motor (28 PPR at the motor shaft, 6000 RPM free speed).
  * 10T motor gear drives 18T flywheel gear (1.8:1 reduction -> ~3333 RPM max at the flywheel).
  * Velocity PIDF / PIDD in FLYWHEEL RPM with voltage-compensated feedforward.
- * Tuneable live via FTC Dashboard under "Shooter".
+ * Tuneable live via FTC Dashboard under "Shooter" (or "RobotConfig").
  * Hardware name: "shooter".
  */
 @Config
@@ -21,7 +21,7 @@ public class Shooter {
     public static double kP = 0.00241;          // Proportional gain (power per RPM error)
     public static double kI = 0.00000;          // Integral gain
     public static double kD = 0.00003;          // Derivative gain
-    public static double kV = 0.00000;          // Feedforward gain (power per RPM, ~1/3333 at 12V)
+    public static double kV = 0.00030;          // Feedforward gain (power per RPM, ~1/3333 at 12V)
     public static double kS = 0.00000;          // Static offset power while target > 0
     public static double I_LIMIT_POWER = 0.25;  // Max power contribution from integral term
     public static double NOMINAL_VOLTAGE = 12.0;
@@ -48,6 +48,18 @@ public class Shooter {
         motor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
         VoltageComp.init(hw);
         voltage = VoltageComp.voltage();
+        syncWithRobotConfig();
+    }
+
+    private void syncWithRobotConfig() {
+        // Keep RobotConfig and Shooter static Dashboard fields in sync
+        RobotConfig.SHOOTER_kP = kP;
+        RobotConfig.SHOOTER_kI = kI;
+        RobotConfig.SHOOTER_kD = kD;
+        RobotConfig.SHOOTER_kV = kV;
+        RobotConfig.SHOOTER_kS = kS;
+        RobotConfig.SHOOTER_I_LIMIT_POWER = I_LIMIT_POWER;
+        RobotConfig.SHOOTER_NOMINAL_VOLTAGE = NOMINAL_VOLTAGE;
     }
 
     /** Flywheel RPM from motor ticks/sec through the 10T:18T gear stage. */
@@ -86,6 +98,8 @@ public class Shooter {
 
         double dt = (lastTime < 0) ? 0 : now - lastTime;
         lastTime = now;
+
+        syncWithRobotConfig();
 
         if (targetRpm <= 0) {
             feeding = false;
@@ -132,10 +146,9 @@ public class Shooter {
         double out = feedforward + boost + p * error + kI * integral - kD * derivative;
         out = Range.clip(out, 0, 1);
 
-        if (Math.abs(out - lastPower) > 0.0005 || (out == 0 && lastPower != 0)) {
-            lastPower = out;
-            motor.setPower(out);
-        }
+        // Directly apply updated motor power on every PID update loop
+        lastPower = out;
+        motor.setPower(out);
 
         if (Math.abs(error) <= RobotConfig.SHOOTER_AT_SPEED_TOLERANCE_RPM) {
             if (inBandSince < 0) inBandSince = now;
