@@ -1,7 +1,6 @@
 package org.firstinspires.ftc.teamcode.NATS;
 
 import com.acmerobotics.dashboard.FtcDashboard;
-import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
@@ -14,7 +13,6 @@ import com.qualcomm.robotcore.hardware.Servo;
 //6/11/26  11:04AM
 //Hello
 ;
-@Config
 @TeleOp(name = "Main TeleOp", group = "Main")
 public class MainTeleOp extends OpMode {
 
@@ -153,7 +151,7 @@ public class MainTeleOp extends OpMode {
         } else if (bumperOuttake) {
             intakePower = RobotConfig.OUTTAKE_POWER;
         } else if (shotRequested) {
-            intakePower = RobotConfig.OUTTAKE_POWER;
+            intakePower = RobotConfig.OUTTAKE_POWER * RobotConfig.SHOOT_FEED_SCALE;
         } else if (gamepad1.right_trigger > 0.05 || gamepad1.left_trigger > 0.05) {
             intakePower = (gamepad1.right_trigger - gamepad1.left_trigger) * RobotConfig.INTAKE_POWER;
         } else {
@@ -197,20 +195,10 @@ public class MainTeleOp extends OpMode {
         prevLeft = gamepad1.dpad_left;
         prevL3 = gamepad2.left_stick_button;
 
-        // ---- Additional Telemetry ----
-        telemetry.addData("Shot X / Y / dist to goal (in)", "%.1f / %.1f / %.1f", lastX, lastY, lastDistance);
-        telemetry.addData("RPM Fit", "deg %d, R2 %.3f, %s",
-                regression.getDegreeUsed(), regression.getRSquared(), regression.describeSamples());
+        // ---- Telemetry: only what you need while driving and tuning ----
         telemetry.addData("Shooter RPM", "%.0f / %.0f", shooter.getRpm(), shooter.getTargetRpm());
+        telemetry.addData("At speed", shooter.atSpeed());
         telemetry.addData("Battery (V)", "%.2f", shooter.getVoltage());
-        telemetry.addData("Voltage effect", regression.describeVoltageEffect());
-        telemetry.addData("Shooter At Speed", shooter.atSpeed());
-        telemetry.addData("Shoot held (G1 X)", shotRequested);
-        telemetry.addData("Dip boost", shooter.isRecovering());
-        telemetry.addData("Intake motors", "%.2f / %.2f", intake1.getPower(), intake2.getPower());
-        telemetry.addData("G1 X / LB / RB", "%b / %b / %b", gamepad1.x, gamepad1.left_bumper, gamepad1.right_bumper);
-        telemetry.addData("Stop / flower", "%.2f / %.2f", stopper.getPosition(), flower.getPosition());
-        telemetry.addData("Loop MS", "%.1f", dt * 1000);
         telemetry.update();
     }
 

@@ -63,6 +63,8 @@ public class RobotConfig {
     /** Both intake motors run at this power, always together (2 motors, one mechanism). */
     public static double INTAKE_POWER   = 1.0;     // TODO
     public static double OUTTAKE_POWER  = -1.0;    // unjam (negative = reversed)
+    /** Feed speed while shooting, as a fraction of full intake power (0.75 = three quarters). TeleOp and auto. */
+    public static double SHOOT_FEED_SCALE = 0.75;
     public static double SHOOT_STOP_DELAY_SEC = 4.0;
     public static double AUTO_SHOOT_DURATION_SEC = 1.5;
     /** If true, X waits for the flywheel to reach speed before feeding; false feeds as soon as X is pressed. */
@@ -111,6 +113,8 @@ public class RobotConfig {
     // The turret turns 180 degrees each way from its zero (360 total), so 0 is the middle of travel.
     public static double TURRET_MIN_ANGLE_DEG = -180.0;
     public static double TURRET_MAX_ANGLE_DEG = 180.0;
+    /** Fixed aim offset added to the tracked target all the time, in degrees (+ = counter-clockwise, - = clockwise). Not used by B (hold 0). */
+    public static double TURRET_AIM_OFFSET_DEG = -13.7;
     public static double TRIM_RATE_DEG_PER_SEC = 20.0;
 
     // ---- Voltage compensation (robot-wide: drive + turret, see VoltageComp) ----
@@ -135,7 +139,7 @@ public class RobotConfig {
     // (frontLeftDirection, frontRightDirection, backLeftDirection, backRightDirection).
 
     /** Flywheel motor: true = reverse its power direction. */
-    public static boolean SHOOTER_MOTOR_REVERSED = false;
+    public static boolean SHOOTER_MOTOR_REVERSED = true;
     /**
      * Flywheel encoder: true = the measured velocity is negated. Use this when the flywheel spins the
      * right way but the RPM comes out negative (or the velocity loop fights itself). It does NOT change
@@ -170,32 +174,32 @@ public class RobotConfig {
 
     // ---- Velocity PIDF / PIDD (tune live in FTC Dashboard under "Shooter") ----
     public static double SHOOTER_kP = 0.00241;    // power per RPM of error
-    public static double SHOOTER_kI = 0.00000;    // 0: P + D + feedforward hold the speed, no wind-up
+    public static double SHOOTER_kI = 0.0006;     // small: slowly lifts the power if the RPM sits a little low (was 0)
     public static double SHOOTER_kD = 0.00003;
     public static double SHOOTER_kV = 0.00030;   // power per RPM  (~1 / 3333 at 12 V)
     public static double SHOOTER_kS = 0.00000;    // static offset power while target > 0
-    public static double SHOOTER_I_LIMIT_POWER = 0.25;
+    public static double SHOOTER_I_LIMIT_POWER = 0.15;
     public static double SHOOTER_NOMINAL_VOLTAGE = 12.0;
 
     // ---- Shot-drop compensation ----
     // While a shot is being fed, the pollen drags the RPM down. The controller then pushes harder:
     // the P gain is multiplied and a fixed extra power is added. Set both to neutral (1 and 0) to switch off.
-    public static double SHOOTER_FEED_KP_MULT = 1.0;     // kP is multiplied by this while feeding (1 = no change)
-    public static double SHOOTER_FEED_BOOST_POWER = 0.0; // extra motor power added while feeding (0 = none)
+    public static double SHOOTER_FEED_KP_MULT = 1.5;     // kP is multiplied by this while feeding (1 = no change)
+    public static double SHOOTER_FEED_BOOST_POWER = 0.05; // extra motor power added while feeding (0 = none)
 
     // ---- Dip recovery ----
     // Once the flywheel has reached its target, the first time the RPM falls DIP_THRESHOLD_RPM or more below
     // the target (a shot dragging it down), extra power is added until the RPM is back within
     // RECOVERY_END_RPM of the target. Set RECOVERY_BOOST_POWER to 0 to switch it off.
-    public static double SHOOTER_DIP_THRESHOLD_RPM = 75.0;
-    public static double SHOOTER_RECOVERY_BOOST_POWER = 0.35;
+    public static double SHOOTER_DIP_THRESHOLD_RPM = 60.0;
+    public static double SHOOTER_RECOVERY_BOOST_POWER = 0.15;
     public static double SHOOTER_RECOVERY_END_RPM = 20.0;
 
     // ---- Voltage compensation ----
     // Power needed for a given RPM rises as the battery sags. The feedforward (kS + kV*RPM) is scaled by
     // NOMINAL_VOLTAGE / battery voltage, so tune kS/kV on a fresh battery at NOMINAL_VOLTAGE.
     public static boolean SHOOTER_VOLTAGE_COMP_ENABLED = true;
-    public static double SHOOTER_VOLTAGE_COMP_STRENGTH = 1.0; // 0 = none, 1 = full, >1 = overcompensate
+    public static double SHOOTER_VOLTAGE_COMP_STRENGTH = 0.3; // 0 = none, 1 = full, >1 = overcompensate
     public static double SHOOTER_VOLTAGE_READ_SEC = 0.1;      // how often the battery is read (reads are slow)
     public static double SHOOTER_VOLTAGE_FILTER = 0.7;        // 0 = raw reading, closer to 1 = smoother
     public static double SHOOTER_MIN_VOLTAGE = 7.0;           // readings below this are treated as this

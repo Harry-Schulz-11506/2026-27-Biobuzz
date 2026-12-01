@@ -61,14 +61,10 @@ public class ShooterRegression {
 
     // ---- Live-tunable shot table (X, Y = robot position in inches, R = RPM, V = battery volts when recorded;
     // R = 0 means the row is empty, V = 0 means the voltage was not recorded) ----
-    public static double X1 = 9.89, Y1 = 9.51, R1 = 2722, V1 = 11.10;
-    public static double X2 = -28.30, Y2 = 13.59, R2 = 2637, V2 = 9.94;
-    public static double X3 = -36.04, Y3 = -13.46, R3 = 2455, V3 = 10.12;
-    public static double X4 = 109.17, Y4 = 11.22, R4 = 2840, V4 = 9.83;
-    public static double X5 = 90.53, Y5 = 11.21, R5 = 2722, V5 = 12.32;
-    public static double X6 = 51.04, Y6 = 7.52, R6 = 2509, V6 = 11.30;
-    public static double X7 = 30.43, Y7 = 8.75, R7 = 2516, V7 = 12.08;
-    public static double X8 = -41.24, Y8 = 9.44, R8 = 3074, V8 = 11.44;
+    public static double X1 = 14.8, Y1 = 5.9, R1 = 2993, V1 = 12.24;
+    public static double X2 = -26.8, Y2 = 6, R2 = 3033, V2 = 11.97;
+    public static double X3 = -57.4, Y3 = 6, R3 = 2726, V3 = 11.59;  az
+
 
     private static final int SLOTS = 8;
     private static final double MID = 72.0; // field centre: coordinates are shifted to it before fitting

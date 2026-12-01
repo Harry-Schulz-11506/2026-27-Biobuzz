@@ -1,6 +1,5 @@
 package org.firstinspires.ftc.teamcode.NATS;
 
-import com.acmerobotics.dashboard.config.Config;
 import com.pedropathing.follower.Follower;
 import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.hardware.DcMotor;
@@ -22,7 +21,6 @@ import org.firstinspires.ftc.robotcore.external.Telemetry;
  *
  * Call update() EVERY loop.
  */
-@Config
 public class AutoActions {
 
     private final Turret turret = new Turret();
@@ -159,7 +157,7 @@ public class AutoActions {
         shootStartTimeSec = System.nanoTime() / 1e9;
         shootDurationSec = durationSec;
         stopDown(); // Stopper opens
-        setIntakePower(RobotConfig.INTAKE_POWER * AUTO_FEED_SIGN);
+        setIntakePower(RobotConfig.INTAKE_POWER * AUTO_FEED_SIGN * RobotConfig.SHOOT_FEED_SCALE);
     }
 
     /** Immediate shoot alias */
@@ -214,7 +212,7 @@ public class AutoActions {
                 stopShoot(); // 1.5 seconds elapsed: stop shoot, close stopper
             } else {
                 stopDown(); // Stopper stays open during shoot
-                setIntakePower(RobotConfig.INTAKE_POWER * AUTO_FEED_SIGN);
+                setIntakePower(RobotConfig.INTAKE_POWER * AUTO_FEED_SIGN * RobotConfig.SHOOT_FEED_SCALE);
             }
         }
     }
@@ -341,15 +339,8 @@ public class AutoActions {
     public ShooterRegression getRegression() { return regression; }
 
     public void addTelemetry(Telemetry telemetry) {
-        telemetry.addData("Shot Distance (in)", "%.1f", distance);
-        telemetry.addData("Turret Target / Angle / Error (deg)", "%.1f / %.1f / %.1f",
-                getTurretTargetDeg(), getTurretAngleDeg(), getTurretErrorDeg());
         telemetry.addData("Shooter RPM", "%.0f / %.0f", getShooterRpm(), getShooterTargetRpm());
-        telemetry.addData("Ready To Shoot", isReadyToShoot());
-        telemetry.addData("Shooting / Feeding", shooting);
-        if (flowerServo != null && stopServo != null) {
-            telemetry.addData("Flower / Stop Servo", "%.2f / %.2f", flowerServo.getPosition(), stopServo.getPosition());
-        }
-        if (turret.vision != null) turret.vision.addTelemetry(telemetry);
+        telemetry.addData("Ready to shoot", isReadyToShoot());
+        telemetry.addData("Turret error (deg)", "%.1f", getTurretErrorDeg());
     }
 }

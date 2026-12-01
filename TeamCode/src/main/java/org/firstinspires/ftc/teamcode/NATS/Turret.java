@@ -1,6 +1,5 @@
 package org.firstinspires.ftc.teamcode.NATS;
 
-import com.acmerobotics.dashboard.config.Config;
 import com.pedropathing.follower.Follower;
 import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
@@ -25,7 +24,6 @@ import org.firstinspires.ftc.robotcore.external.Telemetry;
  * There is no hand-written PID and no "shortest way round" decision any more: the target is a single
  * tick position inside the travel, so the motor just drives to it.
  */
-@Config
 @TeleOp(name = "Turret Tracking Subsystem", group = "Subsystems")
 public class Turret extends OpMode {
 
@@ -304,7 +302,7 @@ public class Turret extends OpMode {
         if (tracking) holdZero = false;
 
         // 1. Where the goal is, in the robot's own frame, plus the driver's trim.
-        double aim = calculateTarget(pose, targetX, targetY) + trimRad;
+        double aim = calculateTarget(pose, targetX, targetY) + trimRad + Math.toRadians(RobotConfig.TURRET_AIM_OFFSET_DEG);
         if (!trackingEnabled && holdZero) aim = 0.0; // B pressed: go back to 0 deg and hold it
 
         // 2. AprilTag adjustment: while a tag of the selected cell is in view, learn a small offset that
@@ -428,30 +426,13 @@ public class Turret extends OpMode {
             if (telemetry != null) {
                 double currentAngle = getTurretAngle();
                 double error = targetAngle - currentAngle;
-                long rawTicks = getRawTicks();
 
-                telemetry.addData("Robot X", "%.2f", pose.x());
-                telemetry.addData("Robot Y", "%.2f", pose.y());
-                telemetry.addData("Robot Heading (deg)", "%.2f", Math.toDegrees(pose.heading()));
-                telemetry.addData("Goal", "%s at %.1f, %.1f", getGoalName(), getGoalX(), getGoalY());
-                telemetry.addLine();
-                telemetry.addData("Turret Angle (deg)", "%.2f", Math.toDegrees(currentAngle));
-                telemetry.addData("Target Angle (deg)", "%.2f", Math.toDegrees(targetAngle));
-                telemetry.addData("Error (deg)", "%.2f", Math.toDegrees(error));
-                telemetry.addData("Encoder Ticks", rawTicks);
-                telemetry.addData("Turret Power", "%.3f", turretPower);
-                telemetry.addData("Battery / Volts comp", "%.2f V / x%.3f", VoltageComp.voltage(), VoltageComp.scale());
-                telemetry.addData("Velocity kF (compensated / nominal)", "%.2f / %.2f", velocityFeedforward(), RobotConfig.TURRET_VELOCITY_kF);
-                telemetry.addData("Stock PID (power/tick)", "kP %.5f  kI %.5f  kD %.5f",
-                        RobotConfig.TURRET_STOCK_kP, RobotConfig.TURRET_STOCK_kI, RobotConfig.TURRET_STOCK_kD);
-                telemetry.addData("At Target", "%s (%.1f deg tolerance)",
-                        Math.abs(Math.toDegrees(error)) <= RobotConfig.TURRET_TOLERANCE_DEG ? "YES" : "no",
-                        RobotConfig.TURRET_TOLERANCE_DEG);
+                telemetry.addData("Robot X / Y / heading", "%.1f / %.1f / %.1f", pose.x(), pose.y(), Math.toDegrees(pose.heading()));
+                telemetry.addData("Goal", "%s", getGoalName());
+                telemetry.addData("Turret angle / target / error (deg)", "%.1f / %.1f / %.1f",
+                        Math.toDegrees(currentAngle), Math.toDegrees(targetAngle), Math.toDegrees(error));
                 telemetry.addData("Tracking", trackingEnabled ? "ON" : "OFF");
-                if (vision != null) vision.addTelemetry(telemetry);
-                telemetry.addData("Aim Trim (deg)", "%.1f", Math.toDegrees(trimRad));
-                telemetry.addData("Tag Aim Offset (deg)", "%.1f / limit %.0f", Math.toDegrees(visionOffsetRad),
-                        RobotConfig.VISION_MAX_CORRECTION_DEG);
+                telemetry.addData("Aim trim (deg)", "%.1f", Math.toDegrees(trimRad));
                 if (updateTelemetry) telemetry.update();
             }
         }
