@@ -9,71 +9,44 @@ import java.util.List;
  * Field position -> flywheel RPM, built to be tuned live in FTC Dashboard (open "ShooterRegression").
  *
  * Every shot is one row of FOUR numbers: X, Y, R (the RPM that scored) and V (battery volts, 0 = not recorded).
- * No distance is stored. The table is EMPTY: it is a placeholder until you tune it.
- *
- * ONE GOAL, ALL FOUR: you tune the table at ONE goal only, the reference goal (REF_GOAL_X / REF_GOAL_Y,
- * default RED CELL 2). For any of the 4 goals the robot's position is first moved into that goal's frame:
- *     effective = REF_GOAL + (robot - selected goal)         (X is flipped for BLUE when MIRROR_FOR_BLUE is on)
- * so the same spot relative to the goal gets the same RPM, whichever goal you shoot at. The X, Y in the table
- * rows are these effective positions. L3 records them for you, so you can tune from any goal you like.
- *
- * HOW TO TUNE
- *  1. Shoot from a spot. If it was short/long, edit that row's R in Dashboard. It applies instantly.
- *  2. Need a new spot? Fill the next empty row (X, Y and R). A row with R = 0 is unused.
- *     Or press L3 on controller 2 in TeleOp: it records the robot's X, Y, the RPM and the battery voltage.
- *  3. Everything still off by the same amount? Change SHOT_OFFSET_RPM (adds to every shot).
- *  4. Pick how the rows become a surface with FIT_TYPE (below). Start with 1.
- *  5. Dashboard changes are lost on restart: copy the final values into the fields below.
- *
- * FIT_TYPE
- *  0 = least-squares fit through all the rows: a flat plane (degree 1) or a curved surface (degree 2, needs 6+ rows).
- *      degree = RobotConfig.REGRESSION_DEGREE (0 = one average RPM).
- *  1 = inverse-distance blend: every row is hit EXACTLY, and between rows the RPM is a smooth mix of the nearby
- *      rows (closer rows count more, IDW_POWER sets how much more). Far from every row it drifts toward the
- *      average, so shoot from a few spots across the area you really use.
- * The result is always clamped to MIN/MAX RPM.
  */
 @Config
 public class ShooterRegression {
 
-    // Built-in rows (none yet: the table below is empty, a placeholder to be filled by tuning).
-    // Format when you add some: effective X, Y (see REF_GOAL below), RPM, volts.
     public static final double[] DEFAULT_X = {};
     public static final double[] DEFAULT_Y = {};
     public static final double[] DEFAULT_RPM = {};
     public static final double[] DEFAULT_VOLT = {};
 
     // ---- Voltage ----
-    // The flywheel controller already scales its power for the battery, so the table should hold at any voltage.
-    // If your data shows shots still change with voltage, set VOLT_RPM_PER_VOLT (RPM added per volt above VOLT_REF).
     public static double VOLT_RPM_PER_VOLT = 0;  // 0 = off
     public static double VOLT_REF = 12.5;        // battery voltage the table is assumed to be for
 
     // ---- Reference goal: the goal the table is tuned at. All 4 goals are converted into its frame. ----
-    public static double REF_GOAL_X = 56.0;      // RED CELL 2 (default). TODO: change if you tune at another goal
+    public static double REF_GOAL_X = 56.0;      // RED CELL 2 (default)
     public static double REF_GOAL_Y = 52.0;
-    public static boolean MIRROR_FOR_BLUE = true; // BLUE goals: flip X so "left of the goal" stays "left of the goal" from the blue side
+    public static boolean MIRROR_FOR_BLUE = true; // BLUE goals: flip X
 
     // ---- Live-tunable options ----
-    public static int FIT_TYPE = 1;              // see above
-    public static double IDW_POWER = 2.0;        // FIT_TYPE 1: higher = the nearest row dominates more (2 is a good start)
+    public static int FIT_TYPE = 1;              // 1 = IDW, 0 = polynomial fit
+    public static double IDW_POWER = 2.0;        // FIT_TYPE 1: higher = nearest row dominates more
     public static double SHOT_OFFSET_RPM = 0;    // added to every prediction
 
-    // ---- Live-tunable shot table (X, Y = robot position in inches, R = RPM, V = battery volts when recorded;
-    // R = 0 means the row is empty, V = 0 means the voltage was not recorded) ----
-    public static double X1 = 14.8, Y1 = 5.9, R1 = 2993, V1 = 12.24;
-    public static double X2 = 26.8, Y2 = 6, R2 = 3033, V2 = 11.97;
-    public static double X3 = 57.4, Y3 = 6, R3 = 2726, V3 = 11.59;
+    // ---- Live-tunable shot table (5 input points) ----
+    public static double X1 = 29,   Y1 = 6,  R1 = 3061, V1 = 12.58;
+    public static double X2 = 10,   Y2 = 10, R2 = 3368, V2 = 11.81;
+    public static double X3 = 18.5, Y3 = 8,  R3 = 3315, V3 = 12.17;
+    public static double X4 = 24,   Y4 = 11, R4 = 3210, V4 = 12.06;
+    public static double X5 = 54,   Y5 = 6,  R5 = 3255, V5 = 11.87;
 
-
-    private static final int SLOTS = 8;
-    private static final double MID = 72.0; // field centre: coordinates are shifted to it before fitting
+    private static final int SLOTS = 5;
+    private static final double MID = 72.0; // field centre
 
     private int requestedDegree;
     private int degreeUsed = 0;
     private double rSquared = 1.0;
-    private double[] coeffs = new double[6]; // FIT_TYPE 0: c0 + c1*u + c2*v + c3*u^2 + c4*u*v + c5*v^2, u = (x-72)/72, v = (y-72)/72
-    private List<double[]> pts = new ArrayList<>(); // each {x, y, rpm, volts}
+    private double[] coeffs = new double[6];
+    private List<double[]> pts = new ArrayList<>();
 
     public ShooterRegression(int degree) {
         refit(degree);
@@ -86,6 +59,8 @@ public class ShooterRegression {
             case 0: return new double[]{X1, Y1, R1, V1};
             case 1: return new double[]{X2, Y2, R2, V2};
             case 2: return new double[]{X3, Y3, R3, V3};
+            case 3: return new double[]{X4, Y4, R4, V4};
+            case 4: return new double[]{X5, Y5, R5, V5};
             default: return new double[]{0, 0, 0, 0};
         }
     }
@@ -95,6 +70,8 @@ public class ShooterRegression {
             case 0: X1 = x; Y1 = y; R1 = r; V1 = v; break;
             case 1: X2 = x; Y2 = y; R2 = r; V2 = v; break;
             case 2: X3 = x; Y3 = y; R3 = r; V3 = v; break;
+            case 3: X4 = x; Y4 = y; R4 = r; V4 = v; break;
+            case 4: X5 = x; Y5 = y; R5 = r; V5 = v; break;
             default: break;
         }
     }
@@ -118,7 +95,7 @@ public class ShooterRegression {
     public double getRSquared() { return rSquared; }
     public double[] getCoefficients() { return coeffs.clone(); }
 
-    /** Robot X moved into the reference goal's frame (see the class comment). */
+    /** Robot X moved into the reference goal's frame. */
     public static double referenceX(double x, double goalX, boolean blue) {
         double dx = x - goalX;
         return REF_GOAL_X + ((blue && MIRROR_FOR_BLUE) ? -dx : dx);
@@ -129,12 +106,12 @@ public class ShooterRegression {
         return REF_GOAL_Y + (y - goalY);
     }
 
-    /** Adds a shot taken at the selected goal (robot position, goal position, RPM, battery volts or 0). */
+    /** Adds a shot taken at the selected goal. */
     public void addSample(double x, double y, double goalX, double goalY, boolean blue, double rpm, double volts) {
         addReferenceSample(referenceX(x, goalX, blue), referenceY(y, goalY), rpm, volts);
     }
 
-    /** Adds a row that is already in the reference frame: the first empty row, or the row nearest to it if all are used. */
+    /** Adds a row that is already in the reference frame. */
     public void addReferenceSample(double x, double y, double rpm, double volts) {
         for (int i = 0; i < SLOTS; i++) {
             if (slot(i)[2] <= 0) { setSlot(i, x, y, rpm, volts); refit(requestedDegree); return; }
@@ -171,11 +148,6 @@ public class ShooterRegression {
         return sb.toString();
     }
 
-    /**
-     * What the rows recorded with a battery voltage say about voltage: fits rpm = a + b*x + c*y + d*(volts - VOLT_REF)
-     * through those rows and returns d (RPM per volt), or NaN if there are too few rows or the voltage barely varied.
-     * Estimate only: it is never applied. Copy a trusted value into VOLT_RPM_PER_VOLT yourself.
-     */
     public double getVoltageEffectRpmPerVolt() {
         List<double[]> v = new ArrayList<>();
         for (double[] s : pts) if (s[3] > 0) v.add(s);
@@ -196,7 +168,6 @@ public class ShooterRegression {
         return sol == null ? Double.NaN : sol[3];
     }
 
-    /** One line for telemetry: the voltage estimate, and how far to trust it. */
     public String describeVoltageEffect() {
         int n = 0;
         double lo = Double.POSITIVE_INFINITY, hi = Double.NEGATIVE_INFINITY;
@@ -207,7 +178,6 @@ public class ShooterRegression {
         return String.format("%+.0f RPM/V from %d rows (%.1f-%.1f V), %s", e, n, lo, hi, trust);
     }
 
-    /** How far the current surface is from each row, e.g. "(40.4,5.7):+12". Use this to see which row to nudge. */
     public String describeErrors() {
         StringBuilder sb = new StringBuilder();
         for (double[] s : pts) {
@@ -217,20 +187,14 @@ public class ShooterRegression {
         return sb.toString();
     }
 
-    /**
-     * Predicted RPM for a robot at (x, y) shooting at the goal (goalX, goalY), plus SHOT_OFFSET_RPM, clamped to
-     * [minRpm, maxRpm]. Works for all 4 goals (blue = the BLUE alliance). Adds VOLT_RPM_PER_VOLT * (volts - VOLT_REF)
-     * when volts is known (> 0) and that setting is not 0. An empty table gives minRpm.
-     */
     public double predict(double x, double y, double goalX, double goalY, boolean blue,
                           double volts, double minRpm, double maxRpm) {
-        refit(requestedDegree); // picks up Dashboard edits immediately (at most 16 rows, very cheap)
+        refit(requestedDegree);
         double r = evaluate(referenceX(x, goalX, blue), referenceY(y, goalY)) + SHOT_OFFSET_RPM;
         if (volts > 0) r += VOLT_RPM_PER_VOLT * (volts - VOLT_REF);
         return Math.max(minRpm, Math.min(maxRpm, r));
     }
 
-    /** Re-read the table and re-run the fit. degree only matters for FIT_TYPE 0. */
     public void refit(int degree) {
         requestedDegree = Math.max(0, Math.min(2, degree));
         pts = readTable();
@@ -241,13 +205,11 @@ public class ShooterRegression {
 
         if (FIT_TYPE == 1) {
             degreeUsed = 1;
-            return; // exact through every row
+            return;
         }
         fitPoly(requestedDegree);
         rSquared = computeR2();
     }
-
-    // ---------- evaluation ----------
 
     private double evaluate(double x, double y) {
         if (pts.isEmpty()) return 0;
@@ -257,7 +219,6 @@ public class ShooterRegression {
         return coeffs[0] + coeffs[1] * u + coeffs[2] * v + coeffs[3] * u * u + coeffs[4] * u * v + coeffs[5] * v * v;
     }
 
-    /** Inverse-distance weighting: exact at every row, a smooth blend of the nearby rows in between. */
     private double idw(double x, double y) {
         double num = 0, den = 0;
         for (double[] p : pts) {
@@ -270,9 +231,6 @@ public class ShooterRegression {
         return num / den;
     }
 
-    // ---------- fitting ----------
-
-    /** Basis terms for a fit of this degree: 1 (mean), 3 (plane) or 6 (curved surface). */
     private static double[] basis(int terms, double u, double v) {
         double[] all = {1, u, v, u * u, u * v, v * v};
         double[] b = new double[terms];
@@ -282,7 +240,6 @@ public class ShooterRegression {
 
     private void fitPoly(int degree) {
         int terms = degree == 0 ? 1 : (degree == 1 ? 3 : 6);
-        // Need at least as many rows as terms; otherwise fall back to a simpler surface.
         while (terms > 1 && pts.size() < terms) { degree--; terms = degree == 0 ? 1 : (degree == 1 ? 3 : 6); }
         double[][] a = new double[terms][terms + 1];
         for (double[] p : pts) {
@@ -292,7 +249,7 @@ public class ShooterRegression {
                 a[i][terms] += b[i] * p[2];
             }
         }
-        double[] sol = solve(a, terms, 1e-6); // a tiny ridge keeps rows in a straight line from breaking the fit
+        double[] sol = solve(a, terms, 1e-6);
         coeffs = new double[6];
         if (sol == null) {
             double mean = 0;
@@ -305,7 +262,6 @@ public class ShooterRegression {
         degreeUsed = degree;
     }
 
-    /** Gauss elimination on an m x (m+1) augmented matrix, with ridge added to the diagonal. Null if singular. */
     private static double[] solve(double[][] a, int m, double ridge) {
         for (int i = 0; i < m; i++) a[i][i] += ridge;
         for (int col = 0; col < m; col++) {

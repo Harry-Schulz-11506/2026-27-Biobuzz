@@ -113,7 +113,7 @@ public class RobotConfig {
     public static double TURRET_MIN_ANGLE_DEG = -180.0;
     public static double TURRET_MAX_ANGLE_DEG = 180.0;
     /** Fixed aim offset added to the tracked target all the time, in degrees (+ = counter-clockwise, - = clockwise). Not used by B (hold 0). */
-    public static double TURRET_AIM_OFFSET_DEG = -13.7;
+    public static double TURRET_AIM_OFFSET_DEG = 0.0;
     public static double TRIM_RATE_DEG_PER_SEC = 20.0;
 
     // ---- Aim assist: hold gamepad 1 LEFT TRIGGER ----
@@ -278,7 +278,7 @@ public class RobotConfig {
     public static double TELEOP_START_Y = 6.0;
     public static double TELEOP_START_HEADING_DEG = 0.0;
     /** The turret pivot sits this far (inches) from the robot centre, in the robot's own frame. */
-    public static double TURRET_OFFSET_X = -2.0;   // 2 in behind the centre
+    public static double TURRET_OFFSET_X = 0.0;
     public static double TURRET_OFFSET_Y = 0.0;
 
     // ---- Auto cell swap: cross the middle of the field and the tracked cell follows the robot's side ----
