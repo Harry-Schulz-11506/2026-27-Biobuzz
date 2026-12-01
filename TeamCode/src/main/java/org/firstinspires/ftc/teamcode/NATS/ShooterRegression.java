@@ -62,8 +62,8 @@ public class ShooterRegression {
     // ---- Live-tunable shot table (X, Y = robot position in inches, R = RPM, V = battery volts when recorded;
     // R = 0 means the row is empty, V = 0 means the voltage was not recorded) ----
     public static double X1 = 14.8, Y1 = 5.9, R1 = 2993, V1 = 12.24;
-    public static double X2 = -26.8, Y2 = 6, R2 = 3033, V2 = 11.97;
-    public static double X3 = -57.4, Y3 = 6, R3 = 2726, V3 = 11.59;  az
+    public static double X2 = 26.8, Y2 = 6, R2 = 3033, V2 = 11.97;
+    public static double X3 = 57.4, Y3 = 6, R3 = 2726, V3 = 11.59;
 
 
     private static final int SLOTS = 8;
@@ -86,11 +86,6 @@ public class ShooterRegression {
             case 0: return new double[]{X1, Y1, R1, V1};
             case 1: return new double[]{X2, Y2, R2, V2};
             case 2: return new double[]{X3, Y3, R3, V3};
-            case 3: return new double[]{X4, Y4, R4, V4};
-            case 4: return new double[]{X5, Y5, R5, V5};
-            case 5: return new double[]{X6, Y6, R6, V6};
-            case 6: return new double[]{X7, Y7, R7, V7};
-            case 7: return new double[]{X8, Y8, R8, V8};
             default: return new double[]{0, 0, 0, 0};
         }
     }
@@ -100,11 +95,6 @@ public class ShooterRegression {
             case 0: X1 = x; Y1 = y; R1 = r; V1 = v; break;
             case 1: X2 = x; Y2 = y; R2 = r; V2 = v; break;
             case 2: X3 = x; Y3 = y; R3 = r; V3 = v; break;
-            case 3: X4 = x; Y4 = y; R4 = r; V4 = v; break;
-            case 4: X5 = x; Y5 = y; R5 = r; V5 = v; break;
-            case 5: X6 = x; Y6 = y; R6 = r; V6 = v; break;
-            case 6: X7 = x; Y7 = y; R7 = r; V7 = v; break;
-            case 7: X8 = x; Y8 = y; R8 = r; V8 = v; break;
             default: break;
         }
     }

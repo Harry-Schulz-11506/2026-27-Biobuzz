@@ -54,11 +54,4 @@ public final class TurretInitializer {
                 RobotConfig.TURRET_VELOCITY_kD,
                 velocityF);
     }
-
-    public static TipDetector initVision(HardwareMap hardwareMap) {
-        if (!RobotConfig.VISION_AIM_ENABLED) return null;
-        TipDetector detector = new TipDetector();
-        detector.init(hardwareMap);
-        return detector;
-    }
 }

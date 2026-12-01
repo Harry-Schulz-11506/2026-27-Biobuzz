@@ -17,7 +17,7 @@ import org.firstinspires.ftc.robotcore.external.Telemetry;
  *
  * Tracking, in four steps every loop (see {@link #updateTurret(Pose, double, double, boolean)}):
  *   1. the goal angle in the robot's own frame,
- *   2. the AprilTag (HuskyLens) fine-aim nudge on top of it,
+ *   2. (removed: there is no camera on the turret any more),
  *   3. ONE wrap, 180 deg each side of zero, then a clamp to the travel the turret really has,
  *   4. the motor's own (stock) position PID, RUN_TO_POSITION, given that target in encoder ticks.
  *
@@ -44,14 +44,9 @@ public class Turret extends OpMode {
 
     public long zeroTicks = 0;
 
-    /** HuskyLens tip detector (null = no vision). Its tag nudges the aim when {@link RobotConfig#VISION_AIM_ENABLED}. */
-    public TipDetector vision = null;
-
     // ---- Driver 2 aim trim (gamepad2 D-pad left/right; Y resets it) ----
     public double trimRad = 0.0;                       // added to the tracked target angle
     private long lastTrimNanos = 0;
-    private double visionOffsetRad = 0.0;              // AprilTag fine aim: learned, bounded by VISION_MAX_CORRECTION_DEG
-    private double lastVisionNanos = 0;                // seconds, for the tag correction's dt
     private boolean stockPidActive = false;            // true while the motor is in RUN_TO_POSITION
     private Pose startPose = new Pose(RobotConfig.TELEOP_START_X, RobotConfig.TELEOP_START_Y, Math.toRadians(RobotConfig.TELEOP_START_HEADING_DEG)); // where this TeleOp started (auto end pose or the default)
 
@@ -75,6 +70,8 @@ public class Turret extends OpMode {
     private boolean firstCell = true;     // starts on CELL 1
     private int lastSide = 0;                 // +1 = robot above RobotConfig.CELL_SWAP_MIDLINE_Y, -1 = below, 0 = not decided yet
     private boolean previousBack = false;
+    private boolean aimAssistHeld = false;         // gamepad 1 left trigger: turret to 0 + the drivetrain aims
+    private boolean trackingBeforeAssist = false;
     private boolean previousR3 = false;
 
     public void setOpModeContext(com.qualcomm.robotcore.hardware.HardwareMap hw, Gamepad g1, Gamepad g2, Telemetry t) {
@@ -97,9 +94,7 @@ public class Turret extends OpMode {
             turret = TurretInitializer.initMotor(hardwareMap);
             zeroTicks = TurretInitializer.initZeroTicks(turret, RobotConfig.USE_AUTO_END_POSE);
             holdZero = false;
-            resetVisionOffset();
             TurretInitializer.configureStockPid(turret);
-            vision = TurretInitializer.initVision(hardwareMap);
         }
 
         if (telemetry != null) {
@@ -217,20 +212,17 @@ public class Turret extends OpMode {
     public void selectGoal(boolean red, boolean cell1) {
         redAlliance = red;
         firstCell = cell1;
-        resetVisionOffset();
+
     }
 
-    public void setRedAlliance(boolean red) { redAlliance = red; resetVisionOffset(); }
-    public void setCell1(boolean cell1) { firstCell = cell1; resetVisionOffset(); }
+    public void setRedAlliance(boolean red) { redAlliance = red; }
+    public void setCell1(boolean cell1) { firstCell = cell1; }
 
     /** Swap the tracked goal between the RED and the BLUE cell of the same number. */
-    public void toggleRedBlue() { redAlliance = !redAlliance; resetVisionOffset(); }
+    public void toggleRedBlue() { redAlliance = !redAlliance; }
 
     /** Swap the tracked goal between CELL 1 and CELL 2 of the same alliance. */
-    public void toggleCell() { firstCell = !firstCell; resetVisionOffset(); }
-
-    /** A different goal means different tags, so forget the offset learned from the old ones. */
-    private void resetVisionOffset() { visionOffsetRad = 0.0; lastVisionNanos = 0; }
+    public void toggleCell() { firstCell = !firstCell; }
 
     public boolean isRedAlliance() { return redAlliance; }
     public boolean isCell1() { return firstCell; }
@@ -288,11 +280,6 @@ public class Turret extends OpMode {
         firstCell = (y1 >= y2) == wantUpper; // cell 1 is the upper one when its Y is larger
     }
 
-    /** Read the HuskyLens for the selected goal. Call every loop (TeleOp loop and AutoActions do). */
-    public void updateVision() {
-        if (vision != null) vision.update(redAlliance, firstCell);
-    }
-
     public void updateTurret(Pose pose) {
         updateTurret(pose, getGoalX(), getGoalY(), trackingEnabled);
     }
@@ -305,14 +292,7 @@ public class Turret extends OpMode {
         double aim = calculateTarget(pose, targetX, targetY) + trimRad + Math.toRadians(RobotConfig.TURRET_AIM_OFFSET_DEG);
         if (!trackingEnabled && holdZero) aim = 0.0; // B pressed: go back to 0 deg and hold it
 
-        // 2. AprilTag adjustment: while a tag of the selected cell is in view, learn a small offset that
-        //    walks the aim until the tag sits in the middle of the camera. It is rate limited and clamped,
-        //    so a noisy or wrong tag cannot spin the turret: the pose maths still does the coarse aiming
-        //    and the tag only trims what the pose maths cannot know (the turret's zero, wheel slip, etc.).
-        updateVisionOffset(trackingEnabled);
-        aim += visionOffsetRad;
-
-        // 3. ONE wrap, 180 deg each side of zero, then a clamp to the travel the turret really has.
+        // 2. ONE wrap, 180 deg each side of zero, then a clamp to the travel the turret really has.
         //    What comes out is a single, reachable target: no direction to choose, no "shortest way
         //    round" that could point through the stop at 180 deg.
         targetAngle = clampToTravel(wrapToTurretRange(aim));
@@ -330,7 +310,7 @@ public class Turret extends OpMode {
             return;
         }
 
-        // 4. The motor's own (stock) position PID does the work: hand it the target in encoder ticks.
+        // 3. The motor's own (stock) position PID does the work: hand it the target in encoder ticks.
         if (!stockPidActive) configureStockPid();
         else pushStockGains();
         turret.setTargetPosition((int) ticksForAngle(targetAngle));
@@ -339,23 +319,22 @@ public class Turret extends OpMode {
     }
 
     /**
-     * Learn the AprilTag fine-aim offset. The HuskyLens says how far the tag is left/right of the camera
-     * centre; while tracking, that error walks {@link #visionOffsetRad} toward centring the tag, at most
-     * VISION_AIM_RATE_DEG_PER_SEC and never more than VISION_MAX_CORRECTION_DEG. VISION_AIM_DEADBAND_DEG
-     * stops a centred tag from chattering. The offset resets whenever the tracked goal changes.
+     * Turn power that points the robot's front at the goal (the turret is held at 0 while this runs).
+     * The heading that does it satisfies  (goal angle - heading) + trim + TURRET_AIM_OFFSET_DEG = 0.
+     * Positive result = counter-clockwise, the same direction as a positive heading.
      */
-    private void updateVisionOffset(boolean tracking) {
-        double now = System.nanoTime() / 1e9;
-        double dt = (lastVisionNanos == 0) ? 0 : Math.min(now - lastVisionNanos, 0.1);
-        lastVisionNanos = now;
-        if (!tracking || !RobotConfig.VISION_AIM_ENABLED || vision == null || !vision.hasTag() || dt <= 0) return;
-
-        double error = vision.getAimErrorRad(); // + = tag is left of centre: turn + (CCW) to centre it
-        if (Math.abs(error) < Math.toRadians(RobotConfig.VISION_AIM_DEADBAND_DEG)) return;
-
-        double maxStep = Math.toRadians(RobotConfig.VISION_AIM_RATE_DEG_PER_SEC) * dt;
-        double limit = Math.toRadians(RobotConfig.VISION_MAX_CORRECTION_DEG);
-        visionOffsetRad = Range.clip(visionOffsetRad + Range.clip(error, -maxStep, maxStep), -limit, limit);
+    private double aimAssistTurn(Pose pose) {
+        double h = pose.heading();
+        double turretX = pose.x() + RobotConfig.TURRET_OFFSET_X * Math.cos(h) - RobotConfig.TURRET_OFFSET_Y * Math.sin(h);
+        double turretY = pose.y() + RobotConfig.TURRET_OFFSET_X * Math.sin(h) + RobotConfig.TURRET_OFFSET_Y * Math.cos(h);
+        double goalAngle = Math.atan2(getGoalY() - turretY, getGoalX() - turretX);
+        double desired = goalAngle + trimRad + Math.toRadians(RobotConfig.TURRET_AIM_OFFSET_DEG);
+        double error = wrap180Rad(desired - h);
+        if (Math.abs(error) < Math.toRadians(RobotConfig.AIM_ASSIST_DEADBAND_DEG)) return 0.0;
+        double turn = RobotConfig.AIM_ASSIST_kP * error;
+        double min = Math.min(RobotConfig.AIM_ASSIST_MIN_TURN, RobotConfig.AIM_ASSIST_MAX_TURN);
+        turn = Math.signum(turn) * Math.max(Math.abs(turn), min);
+        return Range.clip(turn, -RobotConfig.AIM_ASSIST_MAX_TURN, RobotConfig.AIM_ASSIST_MAX_TURN);
     }
 
     @Override
@@ -372,10 +351,24 @@ public class Turret extends OpMode {
             // nothing left to give, so 1.0 stays 1.0).
             final double FLIP_STRAFE_AND_SPIN = -1.0;
             double driveScale = Range.clip(RobotConfig.DRIVE_POWER_SCALE * VoltageComp.scale(), 0.0, 1.0);
+
+            // AIM ASSIST (gamepad 1 LEFT TRIGGER held): the turret goes to 0 and holds, and the whole robot turns
+            // to face the goal through Pedro's manual drive. The sticks still drive; the right stick does not turn.
+            boolean assist = gamepad1.left_trigger > 0.3;
+            if (assist && !aimAssistHeld) trackingBeforeAssist = trackingEnabled;
+            if (!assist && aimAssistHeld) { holdZero = false; trackingEnabled = trackingBeforeAssist; }
+            aimAssistHeld = assist;
+
+            double turnCmd = driveScale * FLIP_STRAFE_AND_SPIN * gamepad1.right_stick_x;
+            if (assist) {
+                trackingEnabled = false;
+                holdZero = true;
+                turnCmd = aimAssistTurn(follower.pose());
+            }
             follower.manual(
                     driveScale * -gamepad1.left_stick_y,
                     driveScale * FLIP_STRAFE_AND_SPIN * gamepad1.left_stick_x,
-                    driveScale * FLIP_STRAFE_AND_SPIN * gamepad1.right_stick_x
+                    turnCmd
             );
             follower.update();
             Pose pose = follower.pose();
@@ -389,12 +382,18 @@ public class Turret extends OpMode {
                 pose = follower.pose();
             }
 
-            if (gamepad2 != null && !cornerMode) {
+            // Aim trim: D-pad left / right on EITHER gamepad (left = CCW +).
+            {
                 long nowN = System.nanoTime();
                 double dtTrim = lastTrimNanos == 0 ? 0 : Math.min((nowN - lastTrimNanos) / 1e9, 0.1);
                 lastTrimNanos = nowN;
-                double dir = (gamepad2.dpad_right ? -1 : 0) + (gamepad2.dpad_left ? 1 : 0); // left = CCW (+)
+                double dir = (gamepad1.dpad_right ? -1 : 0) + (gamepad1.dpad_left ? 1 : 0);
+                if (gamepad2 != null && !cornerMode) dir += (gamepad2.dpad_right ? -1 : 0) + (gamepad2.dpad_left ? 1 : 0);
+                dir = Range.clip(dir, -1, 1);
                 trimRad += Math.toRadians(RobotConfig.TRIM_RATE_DEG_PER_SEC) * dir * dtTrim;
+            }
+
+            if (gamepad2 != null && !cornerMode) {
                 if (gamepad2.y) trimRad = 0; // Y: reset the aim trim (MainTeleOp resets the RPM trim on the same press)
 
                 boolean a = gamepad2.a;
@@ -420,7 +419,6 @@ public class Turret extends OpMode {
             previousR3 = gamepad1.right_stick_button;
 
             autoSelectCell(pose);
-            updateVision();
             updateTurret(pose);
 
             if (telemetry != null) {

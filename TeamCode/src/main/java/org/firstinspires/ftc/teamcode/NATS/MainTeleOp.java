@@ -31,7 +31,7 @@ public class MainTeleOp extends OpMode {
     private double commandedRpm = 0;
     private boolean flowerIsDown = false;
     private double flowerPos = RobotConfig.FLOWER_UP;
-    private boolean prevUp, prevDown, prevLeft, prevL3;
+    private boolean prevUp, prevDown, prevFlowerY, prevL3;
     private boolean prevUp2, prevDown2;
     private double lastLoopTime = -1;
     private double lastIntakePower = -999;
@@ -132,7 +132,7 @@ public class MainTeleOp extends OpMode {
 
         // ---- Intake and shot controls ----
         boolean bumperIntake = gamepad1.right_bumper;
-        boolean bumperOuttake = gamepad1.left_bumper;
+        boolean bumperOuttake = gamepad1.left_bumper; // unjam (the aim assist is on the left trigger)
         boolean bumperControl = bumperIntake || bumperOuttake;
         boolean shotRequested = gamepad1.x && !bumperControl;
 
@@ -152,8 +152,8 @@ public class MainTeleOp extends OpMode {
             intakePower = RobotConfig.OUTTAKE_POWER;
         } else if (shotRequested) {
             intakePower = RobotConfig.OUTTAKE_POWER * RobotConfig.SHOOT_FEED_SCALE;
-        } else if (gamepad1.right_trigger > 0.05 || gamepad1.left_trigger > 0.05) {
-            intakePower = (gamepad1.right_trigger - gamepad1.left_trigger) * RobotConfig.INTAKE_POWER;
+        } else if (gamepad1.right_trigger > 0.05) {
+            intakePower = gamepad1.right_trigger * RobotConfig.INTAKE_POWER; // left trigger is the aim assist
         } else {
             intakePower = 0;
         }
@@ -170,8 +170,8 @@ public class MainTeleOp extends OpMode {
             lastStopperPos = targetStopperPos;
         }
 
-        // ---- Flower Servo: controller 1 dpad-left toggles up <-> down ----
-        if (gamepad1.dpad_left && !prevLeft) {
+        // ---- Flower Servo: controller 1 Y toggles up <-> down (D-pad left/right is the turret trim now) ----
+        if (gamepad1.y && !prevFlowerY) {
             flowerIsDown = !flowerIsDown;
             flowerPos = flowerIsDown ? RobotConfig.FLOWER_DOWN : RobotConfig.FLOWER_UP;
         }
@@ -192,7 +192,7 @@ public class MainTeleOp extends OpMode {
         // Pivot is typically controlled in auto; in TeleOp it stays up
 
         prevUp = gamepad1.dpad_up; prevDown = gamepad1.dpad_down;
-        prevLeft = gamepad1.dpad_left;
+        prevFlowerY = gamepad1.y;
         prevL3 = gamepad2.left_stick_button;
 
         // ---- Telemetry: only what you need while driving and tuning ----

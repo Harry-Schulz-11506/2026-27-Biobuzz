@@ -93,7 +93,6 @@ public class AutoActions {
         turret.zeroTicks = TurretInitializer.initZeroTicks(turret.turret, RobotConfig.USE_AUTO_END_POSE);
         TurretInitializer.configureStockPid(turret.turret);
         turret.follower = follower;
-        turret.vision = TurretInitializer.initVision(hw);
     }
 
     // ===================== 3 MAIN ACTIONS =====================
@@ -190,7 +189,6 @@ public class AutoActions {
 
         if (pose != null) {
             updateDistance(pose);
-            turret.updateVision();
             if (straightAhead) {
                 double h = pose.heading();
                 turret.updateTurret(pose,
@@ -334,7 +332,6 @@ public class AutoActions {
     }
 
     public Turret getTurret() { return turret; }
-    public TipDetector getTipDetector() { return turret.vision; }
     public Shooter getShooter() { return shooter; }
     public ShooterRegression getRegression() { return regression; }
 

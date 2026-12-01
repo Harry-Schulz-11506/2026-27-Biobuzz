@@ -45,7 +45,6 @@ public class RobotConfig {
     public static final String FLOWER_SERVO      = "flower";     // TODO delete if the flower servo is gone
     public static final String STOP_SERVO        = "stop";       // TODO delete if the stop servo is gone
 
-    public static final String HUSKYLENS         = "huskylens";  // TODO name of the HuskyLens (I2C) on the turret
 
     // =====================================================================
     // 2. SPEEDS / POWERS
@@ -64,7 +63,7 @@ public class RobotConfig {
     public static double INTAKE_POWER   = 1.0;     // TODO
     public static double OUTTAKE_POWER  = -1.0;    // unjam (negative = reversed)
     /** Feed speed while shooting, as a fraction of full intake power (0.75 = three quarters). TeleOp and auto. */
-    public static double SHOOT_FEED_SCALE = 0.75;
+    public static double SHOOT_FEED_SCALE = 1;
     public static double SHOOT_STOP_DELAY_SEC = 4.0;
     public static double AUTO_SHOOT_DURATION_SEC = 1.5;
     /** If true, X waits for the flywheel to reach speed before feeding; false feeds as soon as X is pressed. */
@@ -117,6 +116,18 @@ public class RobotConfig {
     public static double TURRET_AIM_OFFSET_DEG = -13.7;
     public static double TRIM_RATE_DEG_PER_SEC = 20.0;
 
+    // ---- Aim assist: hold gamepad 1 LEFT TRIGGER ----
+    // The turret goes to 0 deg and holds, and the drivetrain (through Pedro's manual drive) turns the whole
+    // robot to face the goal. You keep driving with the sticks, but the right stick does not turn.
+    /** Turn power per radian of heading error. Raise it if the robot is slow to settle, lower it if it hunts. */
+    public static double AIM_ASSIST_kP = 1.6;
+    /** Most turn power the aim assist may use (0-1). */
+    public static double AIM_ASSIST_MAX_TURN = 0.8;
+    /** Smallest turn power while the error is outside the deadband, to beat friction (0 = off). */
+    public static double AIM_ASSIST_MIN_TURN = 0.06;
+    /** Inside this many degrees of the target heading the robot stops turning. */
+    public static double AIM_ASSIST_DEADBAND_DEG = 1.0;
+
     // ---- Voltage compensation (robot-wide: drive + turret, see VoltageComp) ----
     // A motor's speed comes from the voltage it actually gets, not from the power number you write: the
     // same "1.0" is slower on a sagging battery. Power is scaled by NOMINAL / measured battery voltage,
@@ -139,13 +150,13 @@ public class RobotConfig {
     // (frontLeftDirection, frontRightDirection, backLeftDirection, backRightDirection).
 
     /** Flywheel motor: true = reverse its power direction. */
-    public static boolean SHOOTER_MOTOR_REVERSED = true;
+    public static boolean SHOOTER_MOTOR_REVERSED = false;
     /**
      * Flywheel encoder: true = the measured velocity is negated. Use this when the flywheel spins the
      * right way but the RPM comes out negative (or the velocity loop fights itself). It does NOT change
      * which way the motor spins — that is SHOOTER_MOTOR_REVERSED.
      */
-    public static boolean SHOOTER_ENCODER_REVERSED = true;
+    public static boolean SHOOTER_ENCODER_REVERSED = false;
 
     /**
      * Turret rotation direction. Flipping this is the whole fix for a turret that turns the wrong way:
@@ -168,15 +179,15 @@ public class RobotConfig {
     // ---- Speed ----
     public static double SHOOTER_MIN_RPM = 1000;
     public static double SHOOTER_MAX_RPM = 3300;
-    public static double RPM_STEP = 100;
+    public static double RPM_STEP = 50;        // D-pad up / down on both gamepads
     /** Fixed speed used when the auto-RPM table is switched off, and the starting point for tuning. */
     public static double SHOOTER_TARGET_RPM = 2000;
 
     // ---- Velocity PIDF / PIDD (tune live in FTC Dashboard under "Shooter") ----
-    public static double SHOOTER_kP = 0.00241;    // power per RPM of error
+    public static double SHOOTER_kP = 5;    // power per RPM of error
     public static double SHOOTER_kI = 0.0006;     // small: slowly lifts the power if the RPM sits a little low (was 0)
     public static double SHOOTER_kD = 0.00003;
-    public static double SHOOTER_kV = 0.00030;   // power per RPM  (~1 / 3333 at 12 V)
+    public static double SHOOTER_kV = 0.0003;   // power per RPM  (~1 / 3333 at 12 V)
     public static double SHOOTER_kS = 0.00000;    // static offset power while target > 0
     public static double SHOOTER_I_LIMIT_POWER = 0.15;
     public static double SHOOTER_NOMINAL_VOLTAGE = 12.0;
@@ -240,8 +251,8 @@ public class RobotConfig {
 
     public static double FLOWER_UP   = 0.9;   // carried over from AutoActions
     public static double FLOWER_DOWN = 0.1;
-    public static double STOP_DOWN     =0; // open: pollen pass
-    public static double STOP_BLOCKING = 0.2; // closed: pollen held back
+    public static double STOP_DOWN     =0.2; // open: pollen pass
+    public static double STOP_BLOCKING = 0; // closed: pollen held back
     public static double FLOWER_ADJUST_PER_SEC = 0.3; // controller 2 bumpers
 
     // =====================================================================
@@ -291,7 +302,7 @@ public class RobotConfig {
     // =====================================================================
     /** true = RED alliance, false = BLUE. The paths in TwoTipAuto are the RED ones. */
     public static boolean AUTO_RED_ALLIANCE = true;
-    /** Which cell the PRELOAD is shot at. That is also the first hive, unless its tip has already fallen. */
+    /** Which cell the PRELOAD is shot at. That is also the first hive. */
     public static boolean AUTO_PRELOAD_CELL_IS_1 = true;
     /** Added to the flywheel RPM for every shot in the auto (negative = slower). Other OpModes are not affected. */
     public static double AUTO_RPM_OFFSET = 0;
@@ -303,9 +314,9 @@ public class RobotConfig {
 
     /** The one flower visit. Set false to skip it entirely. */
     public static boolean AUTO_FLOWER_TRIP = true;
-    /** Shots the FIRST hive gets. Its tip normally falls on the first one, so 1 is enough. */
+    /** Shots the FIRST hive gets. */
     public static int AUTO_FIRST_HIVE_MAX_SHOTS = 1;
-    /** Shots the other hive gets. Its tip normally needs 2-3 before it falls. */
+    /** Shots the other hive gets. */
     public static int AUTO_OTHER_HIVE_MAX_SHOTS = 3;
     /** No new shot is started after this long from START. 0 = no limit. */
     public static long AUTO_BUDGET_MS = 27000;
@@ -317,10 +328,6 @@ public class RobotConfig {
     public static long AUTO_FEED_MS = 1000;
     /** How long to wait for "aimed + flywheel at speed" before feeding anyway. */
     public static long AUTO_READY_TIMEOUT_MS = 2500;
-    /** How long to watch the preload hive's tip before choosing the first hive. */
-    public static long AUTO_TIP_CHOICE_MS = 800;
-    /** How long to watch a hive's tip after each shot, waiting for the tag to drop. */
-    public static long AUTO_TIP_WATCH_MS = 2500;
     /** Extra intake time at the end of the ball line (the intake runs the whole way along it). */
     public static long AUTO_INTAKE_MS = 800;
     /** How long the intake runs while the robot is pushed into the flower. */
@@ -331,53 +338,7 @@ public class RobotConfig {
     public static long AUTO_PICKUP_TIMEOUT_MS = 500;
 
     // =====================================================================
-    // 10. HUSKYLENS / APRILTAGS  (tip detection)
-    // =====================================================================
-    // Tag IDs by cell. "Audience side" = low Y (the audience FLOWER is at y = 0).
-    //   RED  far side      30-33  -> RED  CELL 1 (y 87)
-    //   RED  audience side 34-37  -> RED  CELL 2 (y 52)
-    //   BLUE audience side 38-41  -> BLUE CELL 1 (y 52)
-    //   BLUE far side      42-45  -> BLUE CELL 2 (y 87)
-    public static final int[] TAGS_RED_CELL1  = {30, 31, 32, 33};
-    public static final int[] TAGS_RED_CELL2  = {34, 35, 36, 37};
-    public static final int[] TAGS_BLUE_CELL1 = {38, 39, 40, 41};
-    public static final int[] TAGS_BLUE_CELL2 = {42, 43, 44, 45};
-
-    // ---- Tip height: UP at or above 40 in, DOWN below 30 in, UNKNOWN in between ----
-    public static double TIP_UP_MIN_IN    = 40.0;
-    public static double TIP_DOWN_MAX_IN  = 30.0;
-    /** true = a tip that is UP means the auto must do a second cycle; false = a tip that is DOWN does. */
-    public static boolean SECOND_CYCLE_WHEN_UP = true;   // TODO confirm which one means "needs another cycle"
-    /** What to do when the tip is not seen or sits between 30 and 40 in: true = do the second cycle anyway. */
-    public static boolean SECOND_CYCLE_IF_UNKNOWN = false;
-
-    // ---- Height estimate from the camera image (all TODO: measure on the robot) ----
-    public static double TAG_SIZE_IN        = 2.0;   // TODO printed size of the AprilTag's black square, inches
-    public static double CAM_HEIGHT_IN      = 12.0;  // TODO camera lens height above the floor, inches
-    public static double CAM_PITCH_DEG      = 20.0;  // TODO camera tilt up from horizontal, degrees
-    public static double CAM_HFOV_DEG       = 60.0;  // TODO HuskyLens horizontal field of view, degrees
-    public static double CAM_IMAGE_W        = 320;   // HuskyLens image size
-    public static double CAM_IMAGE_H        = 240;
-    public static double TIP_HEIGHT_FILTER  = 0.7;   // 0 = raw, closer to 1 = smoother
-    public static long   TIP_STALE_MS       = 750;   // a reading older than this is dropped
-    /**
-     * A tip counts as TIPPED once the tag has dropped this far (inches) below the highest height the
-     * camera has seen since TipDetector.resetTip(). The hive tips fall, so a lower tag = a used tip.
-     */
-    public static double TIP_DROP_IN        = 6.0;
-
-    // ---- Turret fine aim from the tag (the offset is learned, not jumped, so it cannot fight the pose aim) ----
-    public static boolean VISION_AIM_ENABLED = true;
-    /** How fast the tag may walk the aim, in degrees of correction per second. */
-    public static double VISION_AIM_RATE_DEG_PER_SEC = 60.0;
-    /** A tag this close to the camera centre is "centred": no correction at all (stops chatter). */
-    public static double VISION_AIM_DEADBAND_DEG = 0.5;
-    /** The tag may never move the aim more than this away from the pose-based aim. */
-    public static double VISION_MAX_CORRECTION_DEG = 15.0;
-    public static int    CAM_X_SIGN          = -1;   // TODO flip to +1 if the turret turns the wrong way toward the tag
-
-    // =====================================================================
-    // 11. TUNER SETTINGS  (TurretAutoTune, FTC-AutoTune v1.4.3)
+    // 10. TUNER SETTINGS  (TurretAutoTune, FTC-AutoTune v1.4.3)
     // =====================================================================
     // Turret tuning is in degrees from where the turret sits when START is pressed.
 
