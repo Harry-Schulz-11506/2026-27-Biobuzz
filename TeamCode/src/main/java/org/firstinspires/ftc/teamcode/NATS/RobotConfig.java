@@ -249,8 +249,8 @@ public class RobotConfig {
     public static double PIVOT_MID   = 0.55;  // TODO optional middle position
     public static boolean PIVOT_RIGHT_REVERSED = true;
 
-    public static double FLOWER_UP   = 0.9;   // carried over from AutoActions
-    public static double FLOWER_DOWN = 0.1;
+    public static double FLOWER_UP   = 0.5;   // 0.5 for up
+    public static double FLOWER_DOWN = 0.0;   // 0 for down
     public static double STOP_DOWN     =0.2; // open: pollen pass
     public static double STOP_BLOCKING = 0; // closed: pollen held back
     public static double FLOWER_ADJUST_PER_SEC = 0.3; // controller 2 bumpers
