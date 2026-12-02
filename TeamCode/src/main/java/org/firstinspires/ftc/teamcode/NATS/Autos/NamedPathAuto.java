@@ -1,4 +1,4 @@
-package org.firstinspires.ftc.teamcode.NATS.Autos;
+package org.firstinspires.ftc.teamcode;
 
 import static com.pedropathing.api.Paths.curve;
 import static com.pedropathing.api.Paths.line;
@@ -51,12 +51,6 @@ public abstract class NamedPathAuto extends LinearOpMode {
     public static long TURRET_HOME_MS = 600;
     /** If the robot moves less than STALL_MIN_MOVE_IN for STALL_MS, give up on the path and go to the next one. */
     public static long STALL_MS = 1000;
-    /**
-     * Added to EVERY heading (the start pose and every path) so the robot faces the other way round.
-     * The path files were drawn with the robot's front pointing along the 180 deg headings; 180 here turns the
-     * robot half a turn so its front leads instead of its back. Set 0 for the path file headings as drawn.
-     */
-    public static double HEADING_OFFSET_DEG = 180;
     /** A line can never be shorter than this (Pedro cannot follow a 0 length line). */
     public static double MIN_LINE_IN = 1.5;
     /**
@@ -88,20 +82,17 @@ public abstract class NamedPathAuto extends LinearOpMode {
         final double x, y;
         double startDeg = 180, endDeg = 180;
         boolean tangentReverse = false;
-        boolean tangentForward = false;
         final List<double[]> via = new ArrayList<>(); // bezier control points, in order (1 or 2)
         double backIn = 0;
         double shortenIn = 0;
         long holdMs = 0;
 
-        Step(String name, double x, double y) { this.name = name; this.x = x; this.y = y; }
+        public Step(String name, double x, double y) { this.name = name; this.x = x; this.y = y; }
 
         /** Linear heading from startDeg to endDeg. */
-        Step heading(double startDeg, double endDeg) { this.startDeg = startDeg; this.endDeg = endDeg; return this; }
-        /** Face along the direction of travel (tangential, forward). */
-        Step tangent() { this.tangentForward = true; return this; }
+        public Step heading(double startDeg, double endDeg) { this.startDeg = startDeg; this.endDeg = endDeg; return this; }
         /** Face away from the direction of travel (tangential, reversed). */
-        Step tangentReverse() { this.tangentReverse = true; return this; }
+        public Step tangentReverse() { this.tangentReverse = true; return this; }
         /** Move the end point this many inches directly AWAY from the goal it shoots at (shoot from farther back). */
         Step back(double inches) { this.backIn = inches; return this; }
         /** Make this line shorter: pull its end point back toward where it starts by this many inches. */
@@ -109,7 +100,7 @@ public abstract class NamedPathAuto extends LinearOpMode {
         /** Wait this long at the END of the line (intake keeps running while it waits). */
         Step hold(long ms) { this.holdMs = ms; return this; }
         /** Add a bezier control point (call twice for 2 control points). */
-        Step via(double cx, double cy) { this.via.add(new double[]{cx, cy}); return this; }
+        public Step via(double cx, double cy) { this.via.add(new double[]{cx, cy}); return this; }
     }
 
     protected abstract double startX();
@@ -121,7 +112,7 @@ public abstract class NamedPathAuto extends LinearOpMode {
     public void runOpMode() {
         Scheduler.reset();
         follower = Constants.create(hardwareMap);
-        follower.setPose(poseFactory.of(startX(), startY(), normDeg(startHeadingDeg() + HEADING_OFFSET_DEG)));
+        follower.setPose(poseFactory.of(startX(), startY(), startHeadingDeg()));
         follower.update();
         mech = new AutoActions(hardwareMap, follower);
         mech.aimStraightAhead(); // turret stays at its zero during INIT
@@ -177,10 +168,8 @@ public abstract class NamedPathAuto extends LinearOpMode {
             boolean homeTurret = n.contains("home turret") || n.contains("turret homed");
             double speed = speedOf(s.name);
 
-            double a = s.tangentForward ? tangentDeg(px, py, s.x, s.y) : (s.tangentReverse ? tangentReverseDeg(px, py, s.x, s.y) : s.startDeg);
-            double b = (s.tangentForward || s.tangentReverse) ? a : s.endDeg;
-            a = normDeg(a + HEADING_OFFSET_DEG);
-            b = normDeg(b + HEADING_OFFSET_DEG);
+            double a = s.tangentReverse ? tangentReverseDeg(px, py, s.x, s.y) : s.startDeg;
+            double b = s.tangentReverse ? a : s.endDeg;
             Pose from = poseFactory.of(px, py, a);
             double ex = s.x, ey = s.y;
             if (s.shortenIn > 0) { // end the line shortenIn earlier, along its own direction
@@ -263,19 +252,6 @@ public abstract class NamedPathAuto extends LinearOpMode {
         if (!m.find()) return 1.0;
         double v = Double.parseDouble(m.group(1));
         return Math.max(0.05, Math.min(1.0, v));
-    }
-
-    private static double normDeg(double deg) {
-        while (deg > 180) deg -= 360;
-        while (deg <= -180) deg += 360;
-        return deg;
-    }
-
-    private static double tangentDeg(double x0, double y0, double x1, double y1) {
-        double deg = Math.toDegrees(Math.atan2(y1 - y0, x1 - x0));
-        while (deg > 180) deg -= 360;
-        while (deg <= -180) deg += 360;
-        return deg;
     }
 
     private static double tangentReverseDeg(double x0, double y0, double x1, double y1) {

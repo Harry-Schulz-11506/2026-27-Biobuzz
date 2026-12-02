@@ -188,8 +188,8 @@ public class MainTeleOp extends OpMode {
             lastFlowerPos = flowerPos;
         }
 
-        // ---- Pivot: auto-managed by intake state (optional - can add button control) ----
-        // Pivot is typically controlled in auto; in TeleOp it stays up
+        // ---- Intake pivot: DOWN while gamepad 1 RIGHT BUMPER is held (same button as the intake), UP when released ----
+        setPivot(gamepad1.right_bumper ? RobotConfig.PIVOT_DOWN : RobotConfig.PIVOT_UP);
 
         prevUp = gamepad1.dpad_up; prevDown = gamepad1.dpad_down;
         prevFlowerY = gamepad1.y;
