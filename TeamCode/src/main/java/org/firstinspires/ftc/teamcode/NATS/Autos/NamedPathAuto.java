@@ -10,7 +10,6 @@ import com.pedropathing.ivy.Scheduler;
 import static com.pedropathing.ivy.Scheduler.schedule;
 import static com.pedropathing.ivy.commands.Commands.instant;
 import static com.pedropathing.ivy.commands.Commands.lazy;
-import static com.pedropathing.ivy.groups.Groups.parallel;
 import static com.pedropathing.ivy.groups.Groups.sequential;
 import static com.pedropathing.ivy.pedro.PedroCommands.follow;
 import com.pedropathing.math.Pose;
@@ -33,9 +32,11 @@ import java.util.regex.Pattern;
  * The NAME of each path says what the robot does on it:
  *
  *   (0.7)               at the END of the name = max path speed, 0 to 1. No number = full speed.
- *   "intake"            intake motors run (swapped direction) (pivot down) the whole path, off + pivot up at the end
- *   "flower down"       flower goes down as the path starts
- *   "flower up"         flower goes up as the path starts
+ *   "intake"            intake motors run (swapped direction) and the pivot goes down for the whole path
+ *   "flower down"       flower intake goes down, and stays down through the "intake" paths that follow
+ *   "flower up"         flower intake goes back up as the path starts
+ *                       The flower intake is HELD UP on any other path, and the intake motors run
+ *                       whenever the flower is down or the path name says "intake".
  *   "shoot at start"    shoot BEFORE driving the path
  *   "shoot at end"      shoot AFTER driving the path (also matches "and shoot at end")
  *   "home turret" or "turret homed"   turret back to 0 deg after the path
@@ -59,6 +60,13 @@ public abstract class NamedPathAuto extends LinearOpMode {
      *         which can make the follower stutter. Turn it on again once the driving is smooth.
      */
     public static boolean APPLY_PATH_SPEED = false;
+    /**
+     * Optional cap on how long the flower intake stays down. It goes back up when this runs out.
+     * 0 = stay down for the whole "flower down" path, then up at the end of it (the normal setting).
+     */
+    public static long FLOWER_DOWN_MS = 0;
+    /** Servo positions are re-sent this often, so a servo that missed a command still gets one. */
+    public static long SERVO_REFRESH_MS = 250;
     /** Before a shot the robot must have moved less than SETTLE_MOVE_IN over SETTLE_MS (or the ready timeout runs out). */
     public static long SETTLE_MS = 200;
     public static double SETTLE_MOVE_IN = 0.3;
@@ -116,6 +124,10 @@ public abstract class NamedPathAuto extends LinearOpMode {
         follower.update();
         mech = new AutoActions(hardwareMap, follower);
         mech.aimStraightAhead(); // turret stays at its zero during INIT
+        // No path has run yet, so nothing is going down: hold the flower intake up.
+        setFlowerDown(false);
+        intakePath = false;
+        holdServos();
 
         List<Step> steps = steps();
         telemetry.addData("Auto", getClass().getSimpleName());
@@ -133,13 +145,20 @@ public abstract class NamedPathAuto extends LinearOpMode {
                 if (UPDATE_FOLLOWER_IN_LOOP) follower.update();
                 Scheduler.execute();
                 mech.update();
+                holdServos(); // lets the flower-down timeout put the flower back up while driving
                 savePose();
                 mech.addTelemetry(telemetry);
+                telemetry.addData("flower intake", flowerDownByName ? "DOWN" : "UP");
+                telemetry.addData("intake pivot", intakePath ? "DOWN" : "UP");
                 telemetry.addData("x", follower.pose().x());
                 telemetry.addData("y", follower.pose().y());
                 telemetry.addData("heading", Math.toDegrees(follower.pose().heading()));
                 telemetry.update();
             }
+            // Auto is done: nothing is going down any more, so stow the flower intake and the pivot.
+            setFlowerDown(false);
+            intakePath = false;
+            holdServos();
             mech.stopAll();
             // Hold the end pose until the auto ends, keeping the saved pose current for TeleOp.
             while (opModeIsActive()) { follower.update(); mech.update(); savePose(); }
@@ -202,15 +221,22 @@ public abstract class NamedPathAuto extends LinearOpMode {
 
             final double startYNow = py;
             if (shootStart) all.add(instant(() -> shootHere(startYNow)));
-            all.add(parallel(
-                    zeroLength ? instant(() -> { }) : followUntilStalled(drivePath),
-                    instant(() -> {
-                        if (flowerDown) mech.flowerDown();
-                        if (flowerUp) mech.flowerUp();
-                        if (intake) { mech.pivotDown(); mech.intakeOut(); } // intake and outtake are swapped on this robot
-                    })));
+
+            // The path NAME sets the servos before the path drives: "flower down" puts the flower
+            // intake down, "flower up" puts it up, an "intake" path leaves the flower alone (so it
+            // stays down through the intake lines at the flower) and any other path puts it up.
+            all.add(instant(() -> {
+                if (flowerDown) setFlowerDown(true);
+                else if (flowerUp) setFlowerDown(false);
+                else if (!intake) setFlowerDown(false);
+                intakePath = intake;
+                holdServos();
+            }));
+
+            all.add(zeroLength ? instant(() -> { }) : followUntilStalled(drivePath));
             if (s.holdMs > 0) { final long holdMs = s.holdMs; all.add(instant(() -> pause(holdMs))); }
-            if (intake) all.add(instant(() -> { mech.intakeStop(); mech.pivotUp(); }));
+            // End of an intake line: the pivot comes up, but the intake keeps spinning while the flower is down.
+            if (intake) all.add(instant(() -> { intakePath = false; holdServos(); }));
             if (shootEnd) all.add(instant(() -> shootHere(endY)));
             if (homeTurret) all.add(instant(() -> { mech.aimStraightAhead(); pause(TURRET_HOME_MS); }));
 
@@ -226,6 +252,7 @@ public abstract class NamedPathAuto extends LinearOpMode {
             final double[] ref = { follower.pose().x(), follower.pose().y() };
             final long[] since = { System.currentTimeMillis() };
             return follow(follower, path).until(() -> {
+                holdServos(); // servos + intake keep following the path name while the path drives
                 double dx = follower.pose().x() - ref[0];
                 double dy = follower.pose().y() - ref[1];
                 long now = System.currentTimeMillis();
@@ -261,6 +288,59 @@ public abstract class NamedPathAuto extends LinearOpMode {
         return deg;
     }
 
+    // ===================== SERVOS FROM THE PATH NAMES =====================
+
+    /** A "flower down" path was seen and its FLOWER_DOWN_MS has not run out: the flower intake is down. */
+    private boolean flowerDownByName = false;
+    /** When the current "flower down" ends (0 = no timeout, stay down until a "flower up" path). */
+    private long flowerDownUntilMs = 0;
+    /** True only while an "intake ..." path is being driven: the intake pivot is down, motors on. */
+    private boolean intakePath = false;
+    /** Last state written to each servo, so holdServos() only writes when it changes. */
+    private Boolean flowerDownSent = null;
+    private Boolean pivotDownSent = null;
+    private Boolean intakeSpinSent = null;
+    /** When the servo positions were last sent (they are re-sent every SERVO_REFRESH_MS). */
+    private long lastServoWriteMs = 0;
+
+    /**
+     * Hold the servos where the path names put them. The flower intake is up unless a "flower down"
+     * path latched it down, and the intake pivot is down only while an "intake" path runs; every
+     * other time both are held up, so neither servo is left in an old position.
+     */
+    private void holdServos() {
+        // A "flower down" can be capped by FLOWER_DOWN_MS; once that has passed the flower goes back up.
+        if (flowerDownByName && flowerDownUntilMs > 0 && System.currentTimeMillis() >= flowerDownUntilMs) {
+            setFlowerDown(false);
+        }
+        long now = System.currentTimeMillis();
+        boolean refresh = now - lastServoWriteMs >= SERVO_REFRESH_MS;
+        boolean flowerDown = flowerDownByName;
+        if (refresh || flowerDownSent == null || flowerDownSent.booleanValue() != flowerDown) {
+            if (flowerDown) mech.flowerDown(); else mech.flowerUp();
+            flowerDownSent = flowerDown;
+        }
+        boolean pivotDown = intakePath;
+        if (refresh || pivotDownSent == null || pivotDownSent.booleanValue() != pivotDown) {
+            if (pivotDown) mech.pivotDown(); else mech.pivotUp();
+            pivotDownSent = pivotDown;
+        }
+        // Intake motors run whenever the flower is down or the path name says "intake". The shot
+        // owns the intake while it feeds, so leave it alone then.
+        boolean intakeSpin = intakePath || flowerDownByName;
+        if (!mech.isShooting() && (refresh || intakeSpinSent == null || intakeSpinSent.booleanValue() != intakeSpin)) {
+            if (intakeSpin) mech.intakeOut(); else mech.intakeStop(); // intake and outtake are swapped on this robot
+            intakeSpinSent = intakeSpin;
+        }
+        lastServoWriteMs = now;
+    }
+
+    /** "Flower down" for FLOWER_DOWN_MS, then the timer puts it back up (0 = until "flower up"). */
+    private void setFlowerDown(boolean down) {
+        flowerDownByName = down;
+        flowerDownUntilMs = down && FLOWER_DOWN_MS > 0 ? System.currentTimeMillis() + FLOWER_DOWN_MS : 0;
+    }
+
     // ===================== SHOOT / WAIT =====================
 
     /** Track the right goal for this Y, spin up, wait until aimed and at speed, feed, stop. */
@@ -293,6 +373,7 @@ public abstract class NamedPathAuto extends LinearOpMode {
             }
             follower.update();
             mech.update();
+            holdServos(); // the flower-down timeout can run out during a shot or a wait
             mech.addTelemetry(telemetry);
             telemetry.addData("shots started", shotsStarted);
             telemetry.addData("x", follower.pose().x());
@@ -313,6 +394,7 @@ public abstract class NamedPathAuto extends LinearOpMode {
         while (opModeIsActive() && System.currentTimeMillis() < end) {
             follower.update();
             mech.update();
+            holdServos(); // the flower-down timeout can run out during a shot or a wait
             mech.addTelemetry(telemetry);
             telemetry.addData("shots started", shotsStarted);
             telemetry.addData("x", follower.pose().x());

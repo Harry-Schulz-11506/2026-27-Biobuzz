@@ -50,6 +50,7 @@ public class AutoActions {
     private double distance = 0;   // distance to the tracked goal (telemetry only)
     private double poseX = 0, poseY = 0; // robot field position: what the RPM table uses
     private double commandedRpm = 0;
+    private double lastFlowerPos = RobotConfig.FLOWER_UP; // last position sent to the flower servo
 
     /**
      * @param hw       hardware map
@@ -306,8 +307,17 @@ public class AutoActions {
 
     // ===================== FLOWER / STOP SERVOS =====================
 
-    public void flowerUp() { if (flowerServo != null) flowerServo.setPosition(RobotConfig.FLOWER_UP); }
-    public void flowerDown() { if (flowerServo != null) flowerServo.setPosition(RobotConfig.FLOWER_DOWN); }
+    public void flowerUp() {
+        lastFlowerPos = RobotConfig.FLOWER_UP;
+        if (flowerServo != null) flowerServo.setPosition(lastFlowerPos);
+    }
+
+    public void flowerDown() {
+        lastFlowerPos = RobotConfig.FLOWER_DOWN;
+        if (flowerServo != null) flowerServo.setPosition(lastFlowerPos);
+    }
+
+    private static double round2(double v) { return Math.round(v * 100.0) / 100.0; }
 
     public void stopDown() { if (stopServo != null) stopServo.setPosition(RobotConfig.STOP_DOWN); }
     public void stopBlocking() { if (stopServo != null) stopServo.setPosition(RobotConfig.STOP_BLOCKING); }
@@ -329,6 +339,8 @@ public class AutoActions {
         turret.setOpenLoopPower(0);
         spinDown();
         intakeStop();
+        flowerUp(); // the flower intake is held up unless a path says down
+        pivotUp();
     }
 
     public Turret getTurret() { return turret; }
@@ -339,5 +351,10 @@ public class AutoActions {
         telemetry.addData("Shooter RPM", "%.0f / %.0f", getShooterRpm(), getShooterTargetRpm());
         telemetry.addData("Ready to shoot", isReadyToShoot());
         telemetry.addData("Turret error (deg)", "%.1f", getTurretErrorDeg());
+        telemetry.addData("flower servo", flowerServo == null
+                ? "MISSING - no \"flower\" servo in the config"
+                : "cmd " + round2(lastFlowerPos) + " now " + round2(flowerServo.getPosition()));
+        telemetry.addData("pivot servos", (pivotLeft == null || pivotRight == null)
+                ? "MISSING - check pivotL / pivotR" : "ok");
     }
 }
