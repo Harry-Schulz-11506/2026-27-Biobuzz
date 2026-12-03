@@ -165,6 +165,15 @@ public class AutoActions {
         shoot(RobotConfig.AUTO_SHOOT_DURATION_SEC);
     }
 
+    /**
+     * Run the intake the OTHER way to the feed for a split second after a shot, to clear the stopper.
+     * The stopper stays where it is; call stopShoot() / intakeStop() when the pulse is over.
+     */
+    public void stopperClean() {
+        shooting = false;
+        setIntakePower(-RobotConfig.INTAKE_POWER * AUTO_FEED_SIGN * RobotConfig.STOPPER_CLEAN_POWER);
+    }
+
     /** Cancel shooting and close stopper. */
     public void stopShoot() {
         shooting = false;

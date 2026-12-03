@@ -24,6 +24,7 @@ public class MainTeleOp extends OpMode {
     private static final double STOPPER_CLOSE_DELAY_SEC = 1.0;
     private boolean prevShotRequested = false;
     private double stopperOpenUntil = 0;
+    private double stopperCleanUntil = 0; // after a shot the intake runs backwards until this time (clears the stopper)
 
     private double lastDistance = 0;
     private double lastX = 0, lastY = 0;
@@ -138,6 +139,7 @@ public class MainTeleOp extends OpMode {
 
         if (prevShotRequested && !shotRequested) {
             stopperOpenUntil = now + STOPPER_CLOSE_DELAY_SEC;
+            stopperCleanUntil = now + RobotConfig.STOPPER_CLEAN_SEC; // split second the other way, to clean the stopper
         }
         prevShotRequested = shotRequested;
         boolean stopperOpen = !bumperControl && (shotRequested || now < stopperOpenUntil);
@@ -152,6 +154,8 @@ public class MainTeleOp extends OpMode {
             intakePower = RobotConfig.OUTTAKE_POWER;
         } else if (shotRequested) {
             intakePower = RobotConfig.OUTTAKE_POWER * RobotConfig.SHOOT_FEED_SCALE;
+        } else if (now < stopperCleanUntil) {
+            intakePower = RobotConfig.INTAKE_POWER * RobotConfig.STOPPER_CLEAN_POWER; // opposite to the feed direction
         } else if (gamepad1.right_trigger > 0.05) {
             intakePower = gamepad1.right_trigger * RobotConfig.INTAKE_POWER; // left trigger is the aim assist
         } else {

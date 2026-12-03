@@ -64,6 +64,10 @@ public class RobotConfig {
     public static double OUTTAKE_POWER  = -1.0;    // unjam (negative = reversed)
     /** Feed speed while shooting, as a fraction of full intake power (0.75 = three quarters). TeleOp and auto. */
     public static double SHOOT_FEED_SCALE = 1;
+    /** After a shot the intake runs the OTHER way (the intake direction) for this long, to clear the stopper. TeleOp and auto. */
+    public static double STOPPER_CLEAN_SEC = 0.15;
+    /** Power of that clean-up pulse, as a fraction of INTAKE_POWER. */
+    public static double STOPPER_CLEAN_POWER = 1.0;
     public static double SHOOT_STOP_DELAY_SEC = 4.0;
     public static double AUTO_SHOOT_DURATION_SEC = 1.5;
     /** If true, X waits for the flywheel to reach speed before feeding; false feeds as soon as X is pressed. */

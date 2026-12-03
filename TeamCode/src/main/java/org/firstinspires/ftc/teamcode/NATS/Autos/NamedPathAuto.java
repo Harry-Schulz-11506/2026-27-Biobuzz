@@ -15,6 +15,7 @@ import static com.pedropathing.ivy.pedro.PedroCommands.follow;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
+import com.qualcomm.robotcore.hardware.DcMotor;
 
 import org.firstinspires.ftc.teamcode.NATS.AutoActions;
 import org.firstinspires.ftc.teamcode.NATS.PoseStorage;
@@ -37,9 +38,11 @@ import java.util.regex.Pattern;
  *   "flower up"         flower intake goes back up as the path starts
  *                       The flower intake is HELD UP on any other path, and the intake motors run
  *                       whenever the flower is down or the path name says "intake".
+ *   "midway"            with "flower down" / "flower up": do it half way along the path instead of at its start
+ *   "wait 0.5sec"       wait that long at the END of the path (the intake keeps running while it waits)
  *   "shoot at start"    shoot BEFORE driving the path
  *   "shoot at end"      shoot AFTER driving the path (also matches "and shoot at end")
- *   "home turret" or "turret homed"   turret back to 0 deg after the path
+ *   "home turret" or "turret home..."   turret back to 0 deg after the path
  *   anything else ("Drive", "Drive Only") just drives
  *
  * Words can be combined: "Shoot at start and intake while moving (0.7)".
@@ -52,6 +55,11 @@ public abstract class NamedPathAuto extends LinearOpMode {
     public static long TURRET_HOME_MS = 600;
     /** If the robot moves less than STALL_MIN_MOVE_IN for STALL_MS, give up on the path and go to the next one. */
     public static long STALL_MS = 1000;
+    /**
+     * When the auto timer reaches this (ms after START) the drive motors are cut and left FLOATING (not braking),
+     * whatever the robot is doing. The auto period is 30 s.
+     */
+    public static long AUTO_TIME_LIMIT_MS = 30000;
     /** A line can never be shorter than this (Pedro cannot follow a 0 length line). */
     public static double MIN_LINE_IN = 1.5;
     /**
@@ -111,6 +119,12 @@ public abstract class NamedPathAuto extends LinearOpMode {
         public Step via(double cx, double cy) { this.via.add(new double[]{cx, cy}); return this; }
     }
 
+    /**
+     * Extra turret aim offset (degrees) for this auto only. It is ADDED to RobotConfig.TURRET_AIM_OFFSET_DEG while the
+     * auto runs and taken off again when it ends, so TeleOp is not affected. 0 = none.
+     */
+    protected double turretOffsetDeg() { return 0; }
+
     protected abstract double startX();
     protected abstract double startY();
     protected abstract double startHeadingDeg();
@@ -137,11 +151,14 @@ public abstract class NamedPathAuto extends LinearOpMode {
 
         waitForStart();
         if (isStopRequested()) { mech.stopAll(); return; }
+        autoStartMs = System.currentTimeMillis();
+        final double savedAimOffset = RobotConfig.TURRET_AIM_OFFSET_DEG;
+        RobotConfig.TURRET_AIM_OFFSET_DEG = savedAimOffset + turretOffsetDeg();
 
         try {
             Command route = buildRoute(steps);
             schedule(route);
-            while (opModeIsActive() && Scheduler.isScheduled(route)) {
+            while (running() && Scheduler.isScheduled(route)) {
                 if (UPDATE_FOLLOWER_IN_LOOP) follower.update();
                 Scheduler.execute();
                 mech.update();
@@ -155,15 +172,42 @@ public abstract class NamedPathAuto extends LinearOpMode {
                 telemetry.addData("heading", Math.toDegrees(follower.pose().heading()));
                 telemetry.update();
             }
+            final boolean timedOut = timeUp();
+            if (timedOut) { // the timer ran out mid-path: drop the path, cut the drive power and let the wheels float
+                Scheduler.reset();
+                floatDrive();
+            }
             // Auto is done: nothing is going down any more, so stow the flower intake and the pivot.
             setFlowerDown(false);
             intakePath = false;
             holdServos();
             mech.stopAll();
             // Hold the end pose until the auto ends, keeping the saved pose current for TeleOp.
-            while (opModeIsActive()) { follower.update(); mech.update(); savePose(); }
+            while (opModeIsActive()) {
+                if (timedOut) { floatDrive(); mech.update(); } // never call follower.update() again: it would drive/hold
+                else { follower.update(); mech.update(); savePose(); }
+            }
         } finally {
+            RobotConfig.TURRET_AIM_OFFSET_DEG = savedAimOffset; // put the TeleOp offset back
             savePose(); // also runs when STOP is pressed early
+        }
+    }
+
+    // ===================== AUTO TIMER / FLOAT =====================
+
+    private long autoStartMs = 0;
+
+    private boolean timeUp() { return autoStartMs > 0 && System.currentTimeMillis() - autoStartMs >= AUTO_TIME_LIMIT_MS; }
+
+    private boolean running() { return opModeIsActive() && !timeUp(); }
+
+    /** Cut power to the four drive motors and let them FLOAT (coast), not brake. */
+    private void floatDrive() {
+        for (String name : new String[]{"FL", "FR", "BL", "BR"}) { // the names in pedro/Constants
+            DcMotor m = hardwareMap.tryGet(DcMotor.class, name);
+            if (m == null) continue;
+            m.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
+            m.setPower(0);
         }
     }
 
@@ -184,7 +228,8 @@ public abstract class NamedPathAuto extends LinearOpMode {
             boolean intake = n.contains("intake");
             boolean flowerDown = n.contains("flower down");
             boolean flowerUp = n.contains("flower up");
-            boolean homeTurret = n.contains("home turret") || n.contains("turret homed");
+            boolean midway = n.contains("midway"); // the flower action happens half way along the path, not at its start
+            boolean homeTurret = n.contains("home turret") || n.contains("turret home"); // "Home turret", "Turret homed", "Drive turret home"
             double speed = speedOf(s.name);
 
             double a = s.tangentReverse ? tangentReverseDeg(px, py, s.x, s.y) : s.startDeg;
@@ -226,15 +271,22 @@ public abstract class NamedPathAuto extends LinearOpMode {
             // intake down, "flower up" puts it up, an "intake" path leaves the flower alone (so it
             // stays down through the intake lines at the flower) and any other path puts it up.
             all.add(instant(() -> {
-                if (flowerDown) setFlowerDown(true);
+                if (midway && (flowerDown || flowerUp)) { /* the flower stays as it is until half way (see followUntilStalled) */ }
+                else if (flowerDown) setFlowerDown(true);
                 else if (flowerUp) setFlowerDown(false);
                 else if (!intake) setFlowerDown(false);
                 intakePath = intake;
                 holdServos();
             }));
 
-            all.add(zeroLength ? instant(() -> { }) : followUntilStalled(drivePath));
-            if (s.holdMs > 0) { final long holdMs = s.holdMs; all.add(instant(() -> pause(holdMs))); }
+            all.add(zeroLength ? instant(() -> {
+                if (midway && flowerDown) setFlowerDown(true);   // nowhere to drive: just do it
+                else if (midway && flowerUp) setFlowerDown(false);
+                holdServos();
+            }) : followUntilStalled(drivePath, midway ? (flowerDown ? 1 : (flowerUp ? -1 : 0)) : 0, endX, endY));
+            // "wait 0.5sec" in the name = wait that long at the end of the path (the intake keeps running)
+            final long holdMs = waitMsOf(s.name) > 0 ? waitMsOf(s.name) : s.holdMs;
+            if (holdMs > 0) all.add(instant(() -> pause(holdMs)));
             // End of an intake line: the pivot comes up, but the intake keeps spinning while the flower is down.
             if (intake) all.add(instant(() -> { intakePath = false; holdServos(); }));
             if (shootEnd) all.add(instant(() -> shootHere(endY)));
@@ -247,11 +299,23 @@ public abstract class NamedPathAuto extends LinearOpMode {
 
     /** (0.7) at the end of the name -> 0.7, no number -> 1. */
     /** Drive the path, but stop it if the robot has not moved for STALL_MS. */
-    private Command followUntilStalled(Path path) {
+    /**
+     * @param midwayFlower 1 = put the flower intake DOWN, -1 = put it UP when the robot is half way to (endX, endY)
+     *                     (half way = half the straight-line distance left); 0 = nothing.
+     */
+    private Command followUntilStalled(Path path, int midwayFlower, double endX, double endY) {
         return lazy(() -> {
             final double[] ref = { follower.pose().x(), follower.pose().y() };
             final long[] since = { System.currentTimeMillis() };
+            final double total = Math.hypot(endX - follower.pose().x(), endY - follower.pose().y());
+            final boolean[] midwayDone = { false };
             return follow(follower, path).until(() -> {
+                if (timeUp()) return true;
+                if (midwayFlower != 0 && !midwayDone[0]
+                        && Math.hypot(endX - follower.pose().x(), endY - follower.pose().y()) <= total / 2) {
+                    midwayDone[0] = true;
+                    setFlowerDown(midwayFlower > 0);
+                }
                 holdServos(); // servos + intake keep following the path name while the path drives
                 double dx = follower.pose().x() - ref[0];
                 double dy = follower.pose().y() - ref[1];
@@ -272,6 +336,13 @@ public abstract class NamedPathAuto extends LinearOpMode {
         return fieldY >= SHOT_CELL1_MIN_Y
                 ? new double[]{RobotConfig.RED_CELL1_X, RobotConfig.RED_CELL1_Y}
                 : new double[]{RobotConfig.RED_CELL2_X, RobotConfig.RED_CELL2_Y};
+    }
+
+    /** "wait 0.5sec" / "wait 1 sec" in a path name -> milliseconds, 0 if there is none. */
+    private static long waitMsOf(String name) {
+        Matcher m = Pattern.compile("wait\\s*([0-9]*\\.?[0-9]+)\\s*(?:sec|s)\\b", Pattern.CASE_INSENSITIVE).matcher(name);
+        if (!m.find()) return 0;
+        return Math.round(Double.parseDouble(m.group(1)) * 1000.0);
     }
 
     private static double speedOf(String name) {
@@ -364,7 +435,7 @@ public abstract class NamedPathAuto extends LinearOpMode {
         double refX = follower.pose().x(), refY = follower.pose().y();
         long refMs = System.currentTimeMillis();
         boolean settled = false;
-        while (opModeIsActive() && !(mech.isReadyToShoot() && settled) && System.currentTimeMillis() < readyDeadline) {
+        while (running() && !(mech.isReadyToShoot() && settled) && System.currentTimeMillis() < readyDeadline) {
             // settled = moved less than SETTLE_MOVE_IN over the last SETTLE_MS (shoot standing still, aimed, at speed)
             long now = System.currentTimeMillis();
             if (now - refMs >= SETTLE_MS) {
@@ -380,10 +451,12 @@ public abstract class NamedPathAuto extends LinearOpMode {
             telemetry.addData("y", follower.pose().y());
             telemetry.update();
         }
-        if (!opModeIsActive()) return;
+        if (!running()) return;
 
         if (mech.isReadyToShoot()) mech.shoot(); else mech.shootNow(); // timed out: feed anyway
         pause((long) (RobotConfig.AUTO_SHOOT_DURATION_SEC * 1000));
+        mech.stopperClean(); // split second the other way, to clean the stopper
+        pause((long) (RobotConfig.STOPPER_CLEAN_SEC * 1000));
         mech.stopShoot();
         mech.intakeStop();
     }
@@ -391,7 +464,7 @@ public abstract class NamedPathAuto extends LinearOpMode {
     /** Wait while keeping the pose and turret updated. */
     private void pause(long ms) {
         long end = System.currentTimeMillis() + ms;
-        while (opModeIsActive() && System.currentTimeMillis() < end) {
+        while (running() && System.currentTimeMillis() < end) {
             follower.update();
             mech.update();
             holdServos(); // the flower-down timeout can run out during a shot or a wait
